@@ -1,0 +1,234 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --color-paper: #f7f2ea;
+  --color-card: #fffdf9;
+  --color-ink: #1d1a17;
+  --color-muted: #7a7067;
+  --color-line: #e7ddcf;
+  --color-kitchen: #141210;
+  /* La Esquina: el negro del papel de la vidriera y el amarillo del queso */
+  --color-deli: #0e0d0c;
+  /* Crema fija (no cambia con el tema): texto sobre los fondos negros. */
+  --color-cream: #f6f0e6;
+  --color-cheese: #e8b04b;
+  /* Botón principal: negro en las pantallas de trabajo, amarillo en las del cliente. */
+  --color-primary: #1d1a17;
+  --color-on-primary: #f7f2ea;
+}
+
+:root {
+  --accent: #e8b04b;
+  --on-accent: #1d1a17;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body { margin: 0; min-height: 100dvh; }
+
+/*
+ * Pantallas del cliente (lo que abre el QR): como la carta del local,
+ * negro con amarillo. Se activa poniendo la clase `carta` en <html>.
+ */
+html.carta {
+  --color-paper: #0e0d0c;
+  --color-card: #1a1816;
+  --color-ink: #f4eee3;
+  --color-muted: #a39a8d;
+  --color-line: #2e2a26;
+  --color-primary: var(--accent);
+  --color-on-primary: var(--on-accent);
+  /* Avisos sobre fondo oscuro */
+  --color-amber-50: #2a2213; --color-amber-200: #5a4720; --color-amber-400: #f1c25e;
+  --color-amber-700: #f1c25e; --color-amber-900: #f6dca2;
+  --color-red-50: #2c1714; --color-red-200: #5e2a23; --color-red-700: #f08a7a; --color-red-800: #f6b0a4;
+  --color-emerald-50: #13241b; --color-emerald-200: #24503a; --color-emerald-600: #3fb27a;
+  --color-emerald-700: #6fd3a0; --color-emerald-800: #a4e6c3;
+  color-scheme: dark;
+}
+html.carta, html.carta body { background: var(--color-paper); }
+html.carta.a11y { --color-muted: #c9c0b3; --color-line: #5a534b; }
+@media (prefers-contrast: more) {
+  html.carta { --color-muted: #c9c0b3; --color-line: #5a534b; }
+}
+/* En el cliente el contorno de foco va claro. */
+html.carta :focus-visible { outline-color: var(--accent); }
+
+/* Cuando el pedido está listo la pantalla se pinta de amarillo: adentro, todo vuelve a tinta oscura. */
+.sobre-amarillo {
+  --color-ink: #1d1a17;
+  --color-muted: #4a3f2c;
+  --color-line: rgb(29 26 23 / .18);
+  --color-card: #fffaf0;
+  --color-paper: #fff6e3;
+  --color-primary: #1d1a17;
+  --color-on-primary: #f6f0e6;
+  --color-emerald-600: #047857; --color-emerald-700: #047857; --color-emerald-800: #065f46;
+  --color-amber-700: #92400e; --color-red-700: #b91c1c;
+  color: var(--color-ink);
+}
+
+/* Desplegable con animación (ver <Collapse>). */
+.collapse-box {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows .32s cubic-bezier(.2,.8,.2,1), opacity .22s ease;
+}
+.collapse-box.is-open { grid-template-rows: 1fr; opacity: 1; }
+/* La flechita gira en vez de cambiar de ícono. */
+.chevron { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+[aria-expanded='true'] > .chevron, [aria-expanded='true'] .chevron { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) {
+  .collapse-box, .chevron { transition: none; }
+}
+
+/* Títulos como los de la carta: mayúsculas, gruesos y con aire entre letras. */
+.titulo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+}
+/* Rótulo chico en amarillo con una línea fina al costado ("CLÁSICOS ———"). */
+.rotulo {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+.rotulo::after { content: ''; flex: 1; height: 1.5px; background: var(--accent); opacity: .7; }
+/* Número de paso: círculo amarillo. */
+.paso {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 0.9em;
+  line-height: 1;
+}
+/* Precio en pastilla amarilla. */
+.pastilla {
+  display: inline-block;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 0.2em 0.7em;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; border-radius: 0.5rem; }
+/* Los campos de texto ya marcan el foco con su borde y una sombra suave: sin contorno extra. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+/* Sobre fondos oscuros, el contorno de foco va claro. */
+.bg-kitchen :focus-visible, .deli-bg :focus-visible, .bg-ink :focus-visible { outline-color: rgb(255 255 255 / 0.8); }
+
+/* Borde con mordiditas del comprobante */
+.ticket-edge {
+  --r: 7px;
+  mask: radial-gradient(var(--r) at 50% 100%, #0000 97%, #000) 50% / calc(2.6 * var(--r)) 100%;
+}
+
+@keyframes pop { 0% { transform: scale(.6); opacity: 0 } 60% { transform: scale(1.06) } 100% { transform: scale(1); opacity: 1 } }
+.animate-pop { animation: pop .45s cubic-bezier(.2,.8,.2,1) both; }
+
+/* Modo accesible (cliente): letra más grande y más contraste. Todo usa rem, así que crece junto. */
+html.a11y { font-size: 118.75%; --color-muted: #4b443d; --color-line: #b5a998; }
+html.a11y :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; }
+html.a11y input:focus-visible, html.a11y textarea:focus-visible { outline: 3px solid var(--color-ink); outline-offset: 0; }
+@media (prefers-contrast: more) {
+  :root { --color-muted: #4b443d; --color-line: #b5a998; }
+}
+
+/* Llamador */
+@keyframes spot-in { from { opacity: 0; transform: scale(1.04) } to { opacity: 1; transform: scale(1) } }
+.animate-spot-in { animation: spot-in .35s ease-out both; }
+@keyframes ring { from { transform: scale(.6); opacity: .9 } to { transform: scale(2.6); opacity: 0 } }
+.animate-ring { animation: ring 1.6s ease-out infinite; }
+@keyframes slide-in { from { opacity: 0; transform: translateX(3vw) } to { opacity: 1; transform: none } }
+.animate-slide-in { animation: slide-in .6s cubic-bezier(.2,.8,.2,1) both; }
+/* ¡Buen provecho! */
+@keyframes drop-bounce {
+  0% { transform: translateY(-60vh) rotate(-12deg); opacity: 0 }
+  45% { transform: translateY(0) rotate(4deg); opacity: 1 }
+  62% { transform: translateY(-9%) rotate(-2deg) }
+  78% { transform: translateY(0) rotate(1deg) }
+  90% { transform: translateY(-3%) }
+  100% { transform: translateY(0) rotate(0) }
+}
+.animate-drop-bounce { animation: drop-bounce 1.2s cubic-bezier(.3,.7,.4,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+.animate-rise { animation: rise .5s ease-out both; }
+@keyframes confetti {
+  0% { transform: translate(0, 0) rotate(var(--r)); opacity: 1 }
+  80% { opacity: 1 }
+  /* Se va del todo: no queda nada tirado sobre la pantalla. */
+  100% { transform: translate(var(--dx), 110vh) rotate(calc(var(--r) + 540deg)); opacity: 0 }
+}
+.animate-confetti { animation: confetti 3s cubic-bezier(.25,.4,.6,1) both; }
+
+/* Diálogos y selectores propios */
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+.animate-fade { animation: fade .18s ease-out both; }
+@keyframes sheet { from { opacity: 0; transform: translateY(16px) scale(.98) } to { opacity: 1; transform: none } }
+.animate-sheet { animation: sheet .22s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96) } to { opacity: 1; transform: none } }
+.animate-pop-in { animation: pop-in .14s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade, .animate-sheet, .animate-pop-in { animation: none; }
+  .animate-ring, .animate-slide-in, .animate-spot-in, .animate-pop, .animate-drop-bounce, .animate-rise { animation: none; }
+  .animate-confetti { display: none; }
+}
+
+/* Impresión del QR: se imprime solo la hoja A4, sin la app alrededor */
+.print-root { display: none; }
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  html, body { background: #fff !important; margin: 0; padding: 0; }
+  body > *:not(.print-root) { display: none !important; }
+  .print-root { display: block; }
+  .print-page { break-after: avoid; break-inside: avoid; }
+}
+
+/* Fondo de La Esquina: el "papel" negro de la vidriera con quesos y fiambres dibujados. */
+.deli-bg {
+  background-color: var(--color-deli);
+  background-image: url('/deli-pattern.svg');
+  background-size: 260px 260px;
+  /* El dibujo queda tenue para que se lea lo de arriba. */
+  background-blend-mode: normal;
+  position: relative;
+  isolation: isolate;
+}
+.deli-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at top, rgb(14 13 12 / .55), rgb(14 13 12 / .82));
+  pointer-events: none;
+}

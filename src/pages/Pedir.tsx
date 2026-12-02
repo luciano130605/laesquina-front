@@ -1,0 +1,875 @@
+import { accentVars } from '../lib/theme'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { store } from '../lib/store'
+import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
+import {
+  cartTotal, comboContents, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
+  sandwichPrice, validateSandwich,
+} from '../lib/pricing'
+import { formatPrice, pickupLong } from '../lib/format'
+import { A11yToggle, Icon } from '../components/ui'
+import { useA11y } from '../lib/a11y'
+import Builder from '../components/Builder'
+import Brand from '../components/Brand'
+import { useConfirm } from '../components/Confirm'
+import TimingFields, { type Timing } from '../components/TimingFields'
+import Screen from '../components/Screen'
+import { useNow, usePolling, useTitle } from '../lib/hooks'
+import { useLive } from '../lib/live'
+import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
+import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey, saveGroupHost } from '../lib/keys'
+
+type View =
+  | { name: 'welcome' }
+  | { name: 'home' }
+  | { name: 'builder'; presetId: string | null; optionIds: string[]; editKey: string | null }
+  | { name: 'review' }
+
+type SavedCart = { lines: CartLine[]; at: string }
+
+/** "Jamón y queso + Sánguche armado + 2 × Gaseosa" */
+function describeLines(catalog: Catalog, lines: CartLine[]) {
+  return lines
+    .map((l) => {
+      if (l.type === 'product') {
+        const name = catalog.products.find((p) => p.id === l.productId)?.name ?? 'Producto'
+        return l.qty > 1 ? `${l.qty} × ${name}` : name
+      }
+      if (l.type === 'combo') return catalog.combos.find((c) => c.id === l.comboId)?.name ?? 'Combo'
+      return (l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'Sánguche armado'
+    })
+    .join(' + ')
+}
+
+/** Separa lo que todavía se puede pedir de lo que se agotó o ya no existe. */
+function stillAvailable(catalog: Catalog, lines: CartLine[]) {
+  const ok: CartLine[] = []
+  const gone: string[] = []
+  for (const l of lines) {
+    if (l.type === 'product') {
+      const p = catalog.products.find((p) => p.id === l.productId)
+      if (p?.available) ok.push(l)
+      else gone.push(p?.name ?? 'un producto')
+    } else if (l.type === 'combo') {
+      const c = catalog.combos.find((c) => c.id === l.comboId)
+      if (c && !comboProblem(catalog, c)) ok.push(l)
+      else gone.push(c?.name ?? 'un combo')
+    } else if (validateSandwich(catalog.groups, catalog.options, l.optionIds)) {
+      gone.push((l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'un sánguche armado')
+    } else ok.push(l)
+  }
+  return { ok, gone }
+}
+
+const read = <T,>(storage: Storage, key: string, fallback: T): T => {
+  try { return JSON.parse(storage.getItem(key) ?? '') as T } catch { return fallback }
+}
+const newKey = () => crypto.randomUUID()
+
+export default function Pedir() {
+  const nav = useNavigate()
+  // ?grupo=ID → está sumando lo suyo a un pedido de grupo.
+  const [params] = useSearchParams()
+  const groupId = params.get('grupo')
+  const storeKey = groupId ? groupCartKey(groupId) : cartKey()
+  const [group, setGroup] = useState<GroupOrder | null>(null)
+  const [catalog, setCatalog] = useState<Catalog | null | undefined>(undefined)
+  const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
+  const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, storeKey, []))
+  // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.
+  const [view, setView] = useState<View>(() =>
+    params.get('revisar') && cart.length && name ? { name: 'review' }
+      : groupId && name ? { name: 'home' } // al sumarse a un grupo ya sabemos quién es
+      : { name: 'welcome' },
+  )
+  const [note, setNote] = useState('')
+  const [sending, setSending] = useState(false)
+  // Retirar más tarde (con horario) y forma de pago.
+  const [later, setLater] = useState(false)
+  const [pickupAt, setPickupAt] = useState<string | null>(null)
+  const [payMp, setPayMp] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [active, setActive] = useState<PublicOrder | null>(null)
+  const [lastCart, setLastCart] = useState<SavedCart | null>(() => read(localStorage, lastCartKey(), null))
+  const [notice, setNotice] = useState<string | null>(null)
+  // Con horario automático, la pantalla de "cerrado" se abre sola cuando llega la hora.
+  const now = useNow(30_000)
+  const [a11y, toggleA11y] = useA11y()
+  useEffect(() => {
+    store.getPublicCatalog().then(setCatalog).catch(() => setCatalog(null))
+    // ¿Tiene un pedido en curso? Lo mostramos arriba para que no lo pierda.
+    const last = localStorage.getItem(lastOrderKey())
+    if (last)
+      store.getOrder(last).then((o) => {
+        if (o && ['pending', 'paid', 'ready'].includes(o.status) && !isExpired(o)) setActive(o)
+      }).catch(() => {})
+  }, [])
+
+  // El menú se actualiza solo cuando el dueño cambia algo en el panel (WebSocket).
+  // Si el WebSocket no está, se revisa cada 20 s.
+  const reloadCatalog = async () => {
+    const c = await store.getPublicCatalog()
+    if (c) setCatalog(c)
+  }
+  const liveMenu = useLive(() => { reloadCatalog().catch(() => {}) }, ['catalog'])
+  usePolling(reloadCatalog, liveMenu ? 120_000 : 20_000, [])
+
+  useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
+  useEffect(() => {
+    if (groupId) store.getGroup(groupId).then(setGroup).catch(() => {})
+  }, [groupId])
+
+  /** Arma un pedido de grupo y va a la página para compartir el link. */
+  async function createGroup() {
+    setError(null)
+    try {
+      const g = await store.createGroup(name)
+      saveGroupHost(g.id, g.hostToken)
+      nav(`/grupo/${g.id}`)
+    } catch (e) {
+      setNotice((e as Error).message)
+    }
+  }
+  // El armado pone su propio título (paso actual).
+  useTitle(catalog && view.name !== 'builder' ? (view.name === 'review' ? `Tu pedido · ${catalog.shop.name}` : catalog.shop.name) : null)
+  useEffect(() => { window.scrollTo(0, 0) }, [view.name])
+
+  if (catalog === undefined) return <div className="grid min-h-dvh place-items-center text-muted">Cargando…</div>
+  if (catalog === null)
+    return (
+      <Centered>
+        <p className="font-display text-3xl font-bold">No encontramos este local</p>
+        <p className="mt-2 text-muted">Revisá el QR o preguntá en la caja.</p>
+      </Centered>
+    )
+
+  const { shop } = catalog
+  const accent = accentVars(shop.accent)
+
+  const open = isShopOpen(shop, now)
+  // Para más tarde hace falta Mercado Pago (se paga en el momento).
+  const canLater = !groupId && !!shop.scheduling?.enabled && !!shop.mercadoPago
+  // Si vino a sumarse a un grupo, puede aunque esté cerrado (el grupo se paga y se retira más tarde).
+  if (!open && !later && !(groupId && shop.mercadoPago)) {
+    const opens = scheduleOf(shop).auto ? nextOpening(scheduleOf(shop), now) : null
+    return (
+      <div style={accent} className="deli-bg text-cream">
+        <Centered>
+          <Brand name={shop.name} logoUrl={shop.logoUrl} light sub className="text-[2.6rem]" />
+          <p className="mt-6 text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Cerrado</p>
+          {opens && (
+            <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-lg font-bold text-[var(--on-accent)]">
+              <Icon name="clock" className="size-5" /> Abrimos {opens}
+            </p>
+          )}
+          <p className="mt-3 text-lg text-cream/70">
+            {shop.closedMessage || (canLater ? 'Pero podés pedir ahora y retirarlo más tarde.' : opens ? 'Volvé a esta página a esa hora y pedí desde acá.' : 'En este momento no estamos tomando pedidos.')}
+          </p>
+          {canLater && (
+            <button
+              onClick={() => { setLater(true); setPayMp(true) }}
+              className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-cream px-6 py-4 text-lg font-bold text-deli shadow-xl active:scale-[.98]"
+            >
+              <Icon name="clock" className="size-5" /> Pedir para retirar más tarde
+            </button>
+          )}
+        </Centered>
+      </div>
+    )
+  }
+
+  const total = cartTotal(catalog, cart)
+  const count = cart.reduce((n, l) => n + (l.type === 'product' ? l.qty : 1), 0)
+
+  function addSandwich(presetId: string | null, optionIds: string[], editKey: string | null) {
+    setCart((c) =>
+      editKey
+        ? c.map((l) => (l.key === editKey ? { type: 'sandwich', key: editKey, presetId, optionIds } : l))
+        : [...c, { type: 'sandwich', key: newKey(), presetId, optionIds }],
+    )
+    setView(editKey ? { name: 'review' } : { name: 'home' })
+  }
+
+  function addCombo(c: Combo) {
+    setCart((cart) => [...cart, { type: 'combo', key: newKey(), comboId: c.id }])
+  }
+
+  function setProductQty(productId: string, qty: number) {
+    setCart((c) => {
+      const existing = c.find((l) => l.type === 'product' && l.productId === productId)
+      if (qty <= 0) return c.filter((l) => l !== existing)
+      if (existing) return c.map((l) => (l === existing ? { ...l, qty } : l))
+      return [...c, { type: 'product', key: newKey(), productId, qty }]
+    })
+  }
+
+  function repeatLast() {
+    if (!lastCart || !catalog) return
+    const { ok, gone } = stillAvailable(catalog, lastCart.lines)
+    if (!ok.length) {
+      setNotice('Lo que pediste la última vez hoy no está disponible.')
+      return
+    }
+    setCart((c) => {
+      const next = [...c]
+      for (const l of ok) {
+        // Si la bebida ya estaba en el carrito, sumamos la cantidad.
+        const i = l.type === 'product' ? next.findIndex((x) => x.type === 'product' && x.productId === l.productId) : -1
+        const same = next[i]
+        if (i >= 0 && same.type === 'product' && l.type === 'product') next[i] = { ...same, qty: Math.min(20, same.qty + l.qty) }
+        else next.push({ ...l, key: newKey() })
+      }
+      return next
+    })
+    setNotice(gone.length ? `Hoy no hay ${gone.join(', ')}, así que lo sacamos.` : null)
+    setView({ name: 'review' })
+  }
+
+  async function confirm() {
+    setError(null)
+    setSending(true)
+    if (groupId) {
+      // Pedido de grupo: lo mío se suma al grupo; el organizador envía todo junto.
+      try {
+        await store.addToGroup(groupId, { memberId: groupMe(groupId).memberId, who: name.trim(), lines: cart })
+        setCart([])
+        sessionStorage.removeItem(storeKey)
+        nav(`/grupo/${groupId}`)
+      } catch (e) {
+        setError((e as Error).message)
+      } finally {
+        setSending(false)
+      }
+      return
+    }
+    if (later && !pickupAt) {
+      setSending(false)
+      return setError('Elegí a qué hora lo pasás a buscar.')
+    }
+    try {
+      const id = await store.createOrder({ customerName: name, note, lines: cart, pickupAt: later ? pickupAt : null })
+      localStorage.setItem(lastOrderKey(), id)
+      const saved: SavedCart = { lines: cart, at: new Date().toISOString() }
+      localStorage.setItem(lastCartKey(), JSON.stringify(saved))
+      setLastCart(saved)
+      setCart([])
+      // Para más tarde (o si eligió pagar ya): directo a Mercado Pago.
+      if (later || payMp) {
+        try {
+          const { url } = await store.startMpCheckout(id)
+          location.href = url
+          return
+        } catch {
+          // Si Mercado Pago no responde, el comprobante le deja reintentar.
+        }
+      }
+      nav(`/pedido/${id}`)
+    } catch (e) {
+      setError((e as Error).message)
+      // El catálogo pudo haber cambiado (algo se agotó): lo recargamos.
+      store.getPublicCatalog().then((c) => c && setCatalog(c)).catch(() => {})
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div style={accent} className="mx-auto min-h-dvh max-w-md bg-paper">
+      {view.name === 'welcome' && (
+        <Welcome
+          catalog={catalog}
+          name={name}
+          active={active}
+          a11y={a11y}
+          onA11y={toggleA11y}
+          groupHost={groupId ? group?.hostName ?? '…' : null}
+          onStart={(n) => {
+            setName(n)
+            localStorage.setItem(NAME_KEY, n)
+            setView({ name: 'home' })
+          }}
+        />
+      )}
+
+      {view.name === 'home' && (
+        <Home
+          catalog={catalog}
+          name={name}
+          cart={cart}
+          active={active}
+          onBuild={(preset) =>
+            setView({ name: 'builder', presetId: preset?.id ?? null, optionIds: preset?.optionIds ?? [], editKey: null })
+          }
+          onAddPreset={(p) => addSandwich(p.id, p.optionIds, null)}
+          onAddCombo={addCombo}
+          onProductQty={setProductQty}
+          onRename={() => setView({ name: 'welcome' })}
+          a11y={a11y}
+          onA11y={toggleA11y}
+          group={groupId ? { id: groupId, host: group?.hostName ?? '…' } : null}
+          onCreateGroup={createGroup}
+          repeat={(() => {
+            if (!lastCart) return null
+            const { ok } = stillAvailable(catalog, lastCart.lines)
+            return ok.length ? { summary: describeLines(catalog, ok), total: cartTotal(catalog, ok) } : null
+          })()}
+          onRepeat={repeatLast}
+        />
+      )}
+
+      {view.name === 'builder' && (
+        <Builder
+          catalog={catalog}
+          initial={view}
+          onCancel={() => setView(view.editKey ? { name: 'review' } : { name: 'home' })}
+          onDone={(ids, presetId) => addSandwich(presetId, ids, view.editKey)}
+        />
+      )}
+
+      {view.name === 'review' && (
+        <Review
+          catalog={catalog}
+          cart={cart}
+          name={name}
+          note={note}
+          error={error}
+          sending={sending}
+          notice={notice}
+          onName={(n) => { setName(n); localStorage.setItem(NAME_KEY, n) }}
+          onNote={setNote}
+          onBack={() => { setNotice(null); setView({ name: 'home' }) }}
+          onEdit={(l) => setView({ name: 'builder', presetId: l.presetId, optionIds: l.optionIds, editKey: l.key })}
+          onRemove={(key) => setCart((c) => c.filter((l) => l.key !== key))}
+          onClear={() => { setCart([]); setNotice(null); setError(null); setView({ name: 'home' }) }}
+          onProductQty={setProductQty}
+          onConfirm={confirm}
+          inGroup={!!groupId}
+          timing={groupId ? null : {
+            open, canLater, later, pickupAt, payMp, mp: !!shop.mercadoPago,
+            setLater: (v) => { setLater(v); if (v) setPayMp(true); setError(null) },
+            setPickupAt: (v) => { setPickupAt(v); setError(null) },
+            setPayMp,
+          }}
+        />
+      )}
+
+      {view.name === 'home' && count > 0 && (
+        <BottomBar>
+          <button
+            onClick={() => setView({ name: 'review' })}
+            className="flex w-full items-center justify-between rounded-2xl bg-primary px-5 py-4 text-on-primary shadow-lg active:scale-[.99]"
+          >
+            <span className="flex items-center gap-2 font-semibold">
+              <span className="grid size-6 place-items-center rounded-full bg-[var(--accent)] text-xs font-bold tabular-nums">{count}</span>
+              Ver pedido
+            </span>
+            <span className="font-semibold tabular-nums">{formatPrice(total)}</span>
+          </button>
+        </BottomBar>
+      )}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost: _groupHost }: {
+  catalog: Catalog; name: string; active: PublicOrder | null; onStart: (name: string) => void; a11y: boolean; onA11y: () => void
+  groupHost: string | null
+}) {
+  const [value, setValue] = useState(name)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const n = value.trim()
+    if (n) onStart(n)
+  }
+  return (
+    <form onSubmit={submit} className="deli-bg relative flex min-h-dvh flex-col pt-14">
+      <div className="absolute top-4 right-4"><A11yToggle on={a11y} onToggle={onA11y} tone="dark" /></div>
+      <div className="px-6 text-cream">
+    
+        <h1 className="mt-3"><Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[2.6rem]" /></h1>
+        {catalog.shop.address && (
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-cream/80"><Icon name="Pin" className="size-4" />{catalog.shop.address}</p>
+        )}
+      </div>
+
+      {active && <div className="px-6"><ActiveBanner order={active} /></div>}
+
+      <div className="mt-auto rounded-t-[2rem] bg-card px-6 pt-7 pb-[max(2rem,env(safe-area-inset-bottom))] text-ink shadow-[0_-12px_40px_rgb(0_0_0/.35)]">
+        <label htmlFor="nombre" className="titulo text-xl">¿Cómo te llamás?</label>
+        <p className="mt-1 text-muted">Con este nombre te llamamos cuando esté listo.</p>
+        <input
+          id="nombre"
+          value={value}
+          onChange={(e) => setValue(e.target.value.slice(0, 40))}
+          autoComplete="given-name"
+          autoCapitalize="words"
+          enterKeyHint="go"
+          placeholder="Tu nombre"
+          className="mt-4 w-full rounded-2xl border-2 border-line bg-card px-4 py-4 text-xl font-semibold outline-none focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
+        />
+        <button
+          type="submit"
+          disabled={!value.trim()}
+          className="mt-3 w-full rounded-2xl bg-[var(--accent)] py-4 text-lg font-bold text-[var(--on-accent)] transition disabled:opacity-40"
+        >
+          Empezar
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function ActiveBanner({ order }: { order: PublicOrder }) {
+  const label = order.status === 'ready' ? '¡Está listo!' : order.status === 'paid' ? 'En preparación' : 'Falta pagar en caja'
+  return (
+    <Link
+      to={`/pedido/${order.id}`}
+      className="mt-6 flex items-center justify-between gap-3 rounded-2xl bg-primary px-4 py-3 text-on-primary"
+    >
+      <Icon name="receipt" className="size-6 shrink-0 opacity-70" />
+      <span className="mr-auto">
+        <span className="block text-xs opacity-60">Tu pedido #{order.number}</span>
+        <span className="font-semibold">{label}</span>
+      </span>
+      <span className="text-sm font-semibold underline underline-offset-4">Ver comprobante</span>
+    </Link>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup }: {
+  catalog: Catalog
+  group: { id: string; host: string } | null
+  onCreateGroup: () => void
+  a11y: boolean
+  onA11y: () => void
+  repeat: { summary: string; total: number } | null
+  onRepeat: () => void
+  name: string
+  cart: CartLine[]
+  active: PublicOrder | null
+  onBuild: (preset: Preset | null) => void
+  onAddPreset: (p: Preset) => void
+  onAddCombo: (c: Combo) => void
+  onProductQty: (productId: string, qty: number) => void
+  onRename: () => void
+}) {
+  const [added, setAdded] = useState<string | null>(null)
+  const optionById = useMemo(() => new Map(catalog.options.map((o) => [o.id, o])), [catalog])
+  const presets = catalog.presets.filter((p) => p.available)
+  const combos = catalog.combos.filter((c) => c.available && catalog.presets.some((p) => p.id === c.presetId))
+  const products = catalog.products.filter((p) => p.available)
+
+  // "pan, fiambre, queso y toppings": sale de los pasos que cargó el dueño.
+  const stepNames = catalog.groups
+    .filter((g) => catalog.options.some((o) => o.groupId === g.id && o.available))
+    .map((g) => g.name.toLowerCase())
+  const stepsText = stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0] ?? ''
+
+  // "Desde $X": lo más barato que se puede armar.
+  const minPrice = sandwichPrice(
+    catalog,
+    catalog.groups.flatMap((g) =>
+      catalog.options
+        .filter((o) => o.groupId === g.id && o.available)
+        .sort((a, b) => a.price - b.price)
+        .slice(0, g.minSelect)
+        .map((o) => o.id),
+    ),
+  )
+  // ¿Se puede armar algo hoy? (cada paso obligatorio tiene alguna opción disponible)
+  const canBuild = catalog.groups.every(
+    (g) => g.minSelect === 0 || catalog.options.filter((o) => o.groupId === g.id && o.available).length >= g.minSelect,
+  )
+
+  useEffect(() => {
+    if (!added) return
+    const t = setTimeout(() => setAdded(null), 1400)
+    return () => clearTimeout(t)
+  }, [added])
+
+  return (
+    <div className={`px-5 ${cart.length ? 'pb-28' : 'pb-8'}`}>
+      <div className="deli-bg -mx-5 rounded-b-[2rem] px-5 pt-6 pb-7 text-cream">
+        <div className="flex items-center justify-between gap-3">
+          <Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light className="text-xl" />
+          <A11yToggle on={a11y} onToggle={onA11y} tone="dark" />
+        </div>
+        <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
+        <p className="mt-1 text-cream/65">
+          ¿Qué te armamos hoy? · <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
+        </p>
+      </div>
+
+      {group && (
+        <Link
+          to={`/grupo/${group.id}`}
+          className="mt-4 flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-on-primary"
+        >
+          <Icon name="group" className="size-5 shrink-0" />
+          <span className="min-w-0 flex-1 text-sm leading-tight">
+            Estás sumando lo tuyo al <strong>pedido de grupo de {group.host}</strong>
+          </span>
+          <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Ver grupo</span>
+        </Link>
+      )}
+
+      {active && <ActiveBanner order={active} />}
+
+      {repeat && (
+        <button
+          onClick={onRepeat}
+          className="mt-6 flex w-full items-center gap-3 rounded-2xl bg-card p-4 text-left ring-1 ring-line active:scale-[.99]"
+        >
+      
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Repetir mi último pedido</span>
+            <span className="line-clamp-2 text-sm leading-snug text-muted">{repeat.summary}</span>
+          </span>
+          <span className="shrink-0 text-right">
+            <span className="block font-semibold tabular-nums">{formatPrice(repeat.total)}</span>
+            <span className="text-xs font-semibold text-[var(--accent)]">Repetir</span>
+          </span>
+        </button>
+      )}
+
+      {canBuild ? (
+        <button
+          onClick={() => onBuild(null)}
+          className="relative mt-5 w-full overflow-hidden rounded-3xl bg-[var(--accent)] p-6 text-left text-[var(--on-accent)] active:scale-[.99]"
+        >
+          <SandwichArt className="absolute -right-6 -bottom-5 w-40 opacity-95 [html.a11y_&]:-right-12 [html.a11y_&]:w-36" />
+          <p className="font-display text-[1.75rem] font-extrabold leading-tight">Armalo<br />a tu gusto</p>
+          <p className="mt-2 max-w-[62%] text-sm font-medium opacity-80">
+            Paso a paso: {stepsText}
+          </p>
+          <p className="relative mt-5 inline-block rounded-full bg-[color-mix(in_oklab,var(--accent),black_18%)] px-3 py-1 text-sm font-semibold">Desde {formatPrice(minPrice)}</p>
+        </button>
+      ) : (
+        <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
+          Hoy no se puede armar un sánguche: falta algún ingrediente obligatorio. Preguntá en la caja.
+        </p>
+      )}
+
+      {combos.length > 0 && (
+        <section className="mt-9">
+          <h2 className="rotulo">Combos</h2>
+          <ul className="mt-3 space-y-3">
+            {combos.map((c) => {
+              const problem = comboProblem(catalog, c)
+              const regular = comboRegularPrice(catalog, c)
+              const saving = regular - c.price
+              return (
+                <li key={c.id} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-display text-lg font-bold leading-tight">{c.name}</h3>
+                    <span className="shrink-0 text-right">
+                      <span className="pastilla text-sm">{formatPrice(c.price)}</span>
+                      {saving > 0 && <span className="mt-1 block text-xs tabular-nums text-muted line-through">{formatPrice(regular)}</span>}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[15px] leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
+                  {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
+                  <button
+                    onClick={() => { onAddCombo(c); setAdded(c.id) }}
+                    disabled={!!problem}
+                    className="mt-3 w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-on-primary transition disabled:opacity-30"
+                  >
+                    {added === c.id ? '¡Agregado!' : 'Agregar combo'}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {presets.length > 0 && (
+        <section className="mt-9">
+          <h2 className="rotulo">De la casa</h2>
+          <ul className="mt-3 space-y-3">
+            {presets.map((p) => {
+              const missing = p.optionIds.map((id) => optionById.get(id)).filter((o) => !o || !o.available)
+              const canAdd = missing.length === 0 && !validateSandwich(catalog.groups, catalog.options, p.optionIds)
+              return (
+                <li key={p.id} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h3 className="font-display text-lg font-bold">{p.name}</h3>
+                    <span className="pastilla shrink-0 text-sm">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
+                  </div>
+                  <p className="mt-1 text-[15px] leading-snug text-muted">{p.description}</p>
+                  {!canAdd && missing.length > 0 && (
+                    <p className="mt-2 text-sm font-medium text-amber-700">
+                      Hoy no hay {missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.
+                    </p>
+                  )}
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      onClick={() => { onAddPreset(p); setAdded(p.id) }}
+                      disabled={!canAdd}
+                      className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-on-primary transition disabled:opacity-30"
+                    >
+                      {added === p.id ? '¡Agregado!' : 'Agregar'}
+                    </button>
+                    <button onClick={() => onBuild(p)} className="flex-1 rounded-xl py-2.5 text-sm font-semibold ring-1 ring-line">
+                      Modificar
+                    </button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {products.length > 0 && (
+        <section className="mt-9">
+          <h2 className="rotulo">Bebidas y acompañamientos</h2>
+          <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
+            {products.map((p) => {
+              const qty = cart.find((l) => l.type === 'product' && l.productId === p.id)
+              const n = qty?.type === 'product' ? qty.qty : 0
+              return (
+                <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">{p.name}</p>
+                    <p className="text-sm tabular-nums text-muted">{formatPrice(p.price)}</p>
+                  </div>
+                  <Stepper value={n} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!group && (
+        <section className="mt-9 rounded-3xl bg-card p-5 ring-1 ring-line" aria-labelledby="grupo">
+          <div className="flex items-start gap-3">
+            <div>
+              <h2 id="grupo" className="titulo text-lg">¿Piden varios?</h2>
+              <p className="mt-1 text-sm text-muted">
+                ¿Pide la oficina? Pasás un link, cada uno suma lo suyo desde su celu, vos pagás todo y va uno a retirar.
+              </p>
+            </div>
+          </div>
+          <button onClick={onCreateGroup} className="mt-4 w-full rounded-2xl bg-primary py-3.5 font-bold text-on-primary active:scale-[.99]">
+            Armar pedido de grupo
+          </button>
+        </section>
+      )}
+
+      
+
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onClear, onProductQty, onConfirm, inGroup, timing }: {
+  catalog: Catalog
+  inGroup: boolean
+  timing: Timing | null
+  cart: CartLine[]
+  name: string
+  note: string
+  error: string | null
+  sending: boolean
+  notice: string | null
+  onName: (n: string) => void
+  onNote: (n: string) => void
+  onBack: () => void
+  onEdit: (l: Extract<CartLine, { type: 'sandwich' }>) => void
+  onRemove: (key: string) => void
+  onClear: () => void
+  onProductQty: (productId: string, qty: number) => void
+  onConfirm: () => void
+}) {
+  const ask = useConfirm()
+  const clear = async () => {
+    const ok = await ask({
+      title: '¿Vaciar el pedido?',
+      message: 'Se saca todo lo que agregaste. Tu nombre queda guardado.',
+      confirmLabel: 'Vaciar',
+      cancelLabel: 'Volver',
+      danger: true,
+    })
+    if (ok) onClear()
+  }
+  const optionById = new Map(catalog.options.map((o) => [o.id, o]))
+  const total = cartTotal(catalog, cart)
+  const viaMp = !!timing && (timing.later || timing.payMp)
+  const pickupText = timing?.later && timing.pickupAt ? pickupLong(timing.pickupAt) : null
+
+  return (
+    <Screen
+      top={
+        <header className="px-5 pt-4 pb-2">
+          <div className="flex items-center justify-between gap-3">
+            <button onClick={onBack} className="-ml-2 rounded-lg px-2 py-1 text-sm font-semibold text-muted">
+              <span className="inline-flex items-center gap-1"><Icon name="back" /> Seguir agregando</span>
+            </button>
+            {cart.length > 0 && (
+              <button onClick={clear} className="-mr-2 rounded-lg px-2 py-1 text-sm font-semibold text-muted underline underline-offset-4">
+                Vaciar pedido
+              </button>
+            )}
+          </div>
+          <h1 className="mt-1 titulo text-[1.6rem]">Tu pedido</h1>
+        </header>
+      }
+      bottom={
+        <>
+          {error && <p role="alert" className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-800">{error}</p>}
+          <button
+            onClick={onConfirm}
+            disabled={sending || cart.length === 0 || !name.trim()}
+            className="flex w-full items-center justify-between rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-[var(--on-accent)] transition disabled:opacity-40"
+          >
+            <span>{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
+            <span className="tabular-nums">{formatPrice(total)}</span>
+          </button>
+          <p className="mt-2 text-center text-xs text-muted">
+            {inGroup ? 'Cuando estén todos, el organizador envía el pedido y paga el total.'
+              : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora con Mercado Pago.')
+              : viaMp ? 'Lo pagás ahora y pasa directo a la cocina.' : 'Te damos un número y lo abonás en la caja.'}
+          </p>
+        </>
+      }
+      className="px-5 pb-4"
+    >
+      {notice && (
+        <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+          <Icon name="alert" className="mt-0.5 size-4 shrink-0" /> {notice}
+        </p>
+      )}
+
+      {cart.length === 0 ? (
+        <p className="mt-2 text-muted">Todavía no agregaste nada.</p>
+      ) : (
+        <ul className="divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
+          {cart.map((l) => {
+            if (l.type === 'product') {
+              const p = catalog.products.find((p) => p.id === l.productId)
+              if (!p) return null
+              return (
+                <li key={l.key} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{p.name}</p>
+                    <p className="text-sm tabular-nums text-muted">{formatPrice(lineTotal(catalog, l))}</p>
+                  </div>
+                  <Stepper value={l.qty} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                </li>
+              )
+            }
+            if (l.type === 'combo') {
+              const c = catalog.combos.find((c) => c.id === l.comboId)
+              if (!c) return null
+              return (
+                <li key={l.key} className="px-4 py-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="font-semibold">{c.name}</p>
+                    <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
+                  </div>
+                  <p className="mt-0.5 text-sm leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
+                  <div className="mt-1.5 flex gap-4 text-sm font-semibold">
+                    <button onClick={() => onRemove(l.key)} className="text-muted">Quitar</button>
+                  </div>
+                </li>
+              )
+            }
+            const preset = l.presetId ? catalog.presets.find((p) => p.id === l.presetId) : null
+            return (
+              <li key={l.key} className="px-4 py-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="font-semibold">
+                    {preset?.name ?? 'Sánguche armado'}
+                    {preset && isModified(preset.optionIds, l.optionIds) && <span className="font-normal text-muted"> (modificado)</span>}
+                  </p>
+                  <span className="shrink-0 font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
+                </div>
+                <p className="mt-0.5 text-sm leading-snug text-muted">
+                  {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
+                </p>
+                <div className="mt-1.5 flex gap-4 text-sm font-semibold">
+                  <button onClick={() => onEdit(l)} className="text-[var(--accent)]">Editar</button>
+                  <button onClick={() => onRemove(l.key)} className="text-muted">Quitar</button>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {timing && <TimingFields t={timing} />}
+
+      <div className="mt-4 grid gap-3">
+        <label className="block">
+          <span className="text-sm font-semibold">{inGroup ? 'Tu nombre (así sabe cada uno qué es suyo)' : 'A nombre de'}</span>
+          <input
+            value={name}
+            onChange={(e) => onName(e.target.value.slice(0, 40))}
+            className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base font-semibold outline-none focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
+          />
+        </label>
+        {!inGroup && <label className="block">
+          <span className="text-sm font-semibold">¿Alguna aclaración?</span>
+          <input
+            value={note}
+            onChange={(e) => onNote(e.target.value.slice(0, 200))}
+            placeholder="Alergias, cortalo al medio, bien tostado…"
+            className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base outline-none placeholder:text-muted/70 focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
+          />
+        </label>}
+      </div>
+    </Screen>
+  )
+}
+
+// ---------------------------------------------------------------------------
+
+function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  if (value === 0)
+    return (
+      <button onClick={() => onChange(1)} aria-label={`Agregar ${label}`} className="grid size-9 place-items-center rounded-full bg-primary text-on-primary">
+        <Icon name="plus" />
+      </button>
+    )
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-ink/5 p-0.5">
+      <button onClick={() => onChange(value - 1)} aria-label={`Quitar un ${label}`} className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-line"><Icon name="minus" /></button>
+      <span className="w-6 text-center font-semibold tabular-nums" aria-live="polite">{value}</span>
+      <button onClick={() => onChange(Math.min(20, value + 1))} aria-label={`Sumar un ${label}`} className="grid size-8 place-items-center rounded-full bg-primary text-on-primary"><Icon name="plus" /></button>
+    </div>
+  )
+}
+
+function BottomBar({ children }: { children: ReactNode }) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-md bg-gradient-to-t from-paper via-paper/95 to-paper/0 px-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {children}
+    </div>
+  )
+}
+
+function Centered({ children }: { children: ReactNode }) {
+  return <div className="grid min-h-dvh place-items-center px-8 text-center"><div>{children}</div></div>
+}
+
+function SandwichArt({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 160 120" aria-hidden className={className}>
+      <path d="M14 58c0-26 30-40 66-40s66 14 66 40z" fill="#f6d29c" />
+      <g fill="#fff" opacity=".7"><ellipse cx="52" cy="36" rx="3" ry="1.6" /><ellipse cx="80" cy="30" rx="3" ry="1.6" /><ellipse cx="106" cy="38" rx="3" ry="1.6" /><ellipse cx="68" cy="44" rx="3" ry="1.6" /></g>
+      <path d="M8 64c10-6 18 6 28 0s18 6 28 0 18 6 28 0 18 6 28 0 18 6 30 0v8H8z" fill="#7cc04f" />
+      <rect x="10" y="72" width="140" height="10" rx="5" fill="#ffd34d" />
+      <rect x="12" y="82" width="136" height="11" rx="5" fill="#9b4318" />
+      <path d="M14 94h132c0 10-8 16-20 16H34c-12 0-20-6-20-16z" fill="#f6d29c" />
+    </svg>
+  )
+}
