@@ -51,12 +51,6 @@ public/
   deli-pattern.svg  el "papel" negro con quesos y fiambres
 ```
 
-## Deploy en Vercel
-
-1. *Add New Project* → `laesquina-front` (Vite se detecta solo).
-2. Variable `VITE_API_URL` = `https://api.laesquina.lucianodelapena.com`.
-3. Dominio `laesquina.lucianodelapena.com` (Settings → Domains) y su `CNAME` en tu DNS.
-4. `vercel.json` ya redirige todas las rutas a `index.html` y agrega cabeceras de seguridad.
 
 Front y API comparten dominio (`*.lucianodelapena.com`), así que la cookie de sesión `SameSite=Lax` funciona sin cookies de terceros.
 
