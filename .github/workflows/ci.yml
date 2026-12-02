@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   check:
-    name: Lint, tipos y build
+    name: Lint, tipos, pruebas y build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -29,6 +29,8 @@ jobs:
         run: npm run lint
       - name: Tipos
         run: npm run typecheck
+      - name: Pruebas
+        run: npm test
       - name: Build
         run: npx vite build
         env:

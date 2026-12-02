@@ -22,6 +22,16 @@ Usuario de prueba (con la base en memoria del back): **admin@laesquina.local / l
 
 Reenviá solo el puerto **5173** en VS Code (Puertos → visibilidad **Public**) y abrí esa URL en el celular. Las llamadas a la API van por el mismo túnel a `/api`, así que la sesión y el tiempo real funcionan sin tocar nada.
 
+
+## Pruebas
+
+```bash
+npm test          # la suite de pruebas
+npm run check     # todo lo que corre antes de cada commit (lint, tipos y pruebas)
+```
+
+Hay un **hook de git** (husky) que corre `npm run check` antes de cada `git commit`: si algo falla, el commit no se hace. Se activa solo con `npm install`. En GitHub, el mismo control corre en cada push y en cada PR (Actions → CI).
+
 ## Pantallas
 
 | Ruta | Quién | Qué hace |
