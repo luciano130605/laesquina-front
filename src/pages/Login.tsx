@@ -9,7 +9,8 @@ const MIN_PASSWORD = 10
 
 /**
  * Ingreso al panel, la caja y la cocina. Las cuentas se crean desde el servidor (no hay registro).
- * Si la cuenta es temporal, después de entrar pide elegir un correo y una contraseña propios.
+ * Si la cuenta es temporal, después de entrar pide elegir un correo y una contraseña propios;
+ * al guardarlos se cierra la sesión y vuelve acá, con el correo nuevo ya puesto.
  */
 export default function Login() {
   const nav = useNavigate()
@@ -23,6 +24,7 @@ export default function Login() {
   const [shopName, setShopName] = useState('')
   /** Cuenta temporal: hay que cambiar los datos. `known` = la contraseña actual ya la tipeó. */
   const [change, setChange] = useState<{ known: boolean } | null>(null)
+  const [done, setDone] = useState(false)
   useEffect(() => { store.getPublicCatalog().then((c) => setShopName(c.shop.name)).catch(() => {}) }, [])
   useTitle(shopName ? `Ingresar · ${shopName}` : 'Ingresar')
 
@@ -54,16 +56,30 @@ export default function Login() {
       <div className="w-full max-w-sm rounded-3xl bg-paper p-7 text-ink shadow-2xl">
         {shopName && <Brand name={shopName} className="text-3xl" />}
         {change ? (
-          <ChangeCredentials currentPassword={change.known ? password : null} onDone={() => nav(goTo, { replace: true })} />
+          <ChangeCredentials
+            currentPassword={change.known ? password : null}
+            onDone={(newEmail) => {
+              setChange(null)
+              setEmail(newEmail)
+              setPassword('')
+              setError(null)
+              setDone(true)
+            }}
+          />
         ) : (
           <>
             <p className="mt-2 text-muted">Panel, caja y cocina.</p>
+            {done && (
+              <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                ¡Listo! Guardamos tus datos. Entrá con tu correo y tu contraseña nueva.
+              </p>
+            )}
             <form onSubmit={submit} className="mt-6 space-y-4">
               <Field label="Email">
                 <input type="email" required autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
               </Field>
               <Field label="Contraseña">
-                <PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordInput required autoFocus={done} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
               </Field>
               {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
               <Button type="submit" disabled={loading} className="w-full">{loading ? 'Entrando…' : 'Entrar'}</Button>
@@ -76,7 +92,7 @@ export default function Login() {
 }
 
 /** Primer ingreso con la cuenta temporal: correo y contraseña nuevos, obligatorio. */
-function ChangeCredentials({ currentPassword, onDone }: { currentPassword: string | null; onDone: () => void }) {
+function ChangeCredentials({ currentPassword, onDone }: { currentPassword: string | null; onDone: (email: string) => void }) {
   const [current, setCurrent] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -91,8 +107,8 @@ function ChangeCredentials({ currentPassword, onDone }: { currentPassword: strin
     if (password !== repeat) return setError('Las contraseñas no coinciden')
     setLoading(true)
     try {
-      await store.changeCredentials({ currentPassword: currentPassword ?? current, email, password })
-      onDone()
+      const r = await store.changeCredentials({ currentPassword: currentPassword ?? current, email, password })
+      onDone(r.email)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -108,7 +124,7 @@ function ChangeCredentials({ currentPassword, onDone }: { currentPassword: strin
   return (
     <>
       <h1 className="titulo mt-4 text-xl">Elegí tus datos</h1>
-      <p className="mt-1 text-sm text-muted">Es la primera vez que entrás con esta cuenta. Poné tu correo y una contraseña nueva para seguir.</p>
+      <p className="mt-1 text-sm text-muted">Es la primera vez que entrás con esta cuenta de prueba. Poné tu correo y una contraseña nueva; después vas a entrar con esos datos.</p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         {currentPassword == null && (
           <Field label="Contraseña actual">
@@ -125,7 +141,7 @@ function ChangeCredentials({ currentPassword, onDone }: { currentPassword: strin
           <PasswordInput required autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} />
         </Field>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-        <Button type="submit" disabled={loading} className="w-full">{loading ? 'Guardando…' : 'Guardar y entrar'}</Button>
+        <Button type="submit" disabled={loading} className="w-full">{loading ? 'Guardando…' : 'Guardar'}</Button>
         <button type="button" onClick={exit} className="w-full text-center text-sm text-muted underline-offset-4 hover:underline">Salir</button>
       </form>
     </>
