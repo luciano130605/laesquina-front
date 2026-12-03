@@ -861,8 +861,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
       className="px-5 pb-4"
     >
       {notice && (
-        <p className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
-          <Icon name="alert" className="mt-0.5 size-4 shrink-0" /> {notice}
+        <p className="mt-3 mb-3 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900 ring-1 ring-amber-200">
+          {notice}
         </p>
       )}
 
