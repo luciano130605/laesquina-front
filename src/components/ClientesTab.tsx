@@ -212,7 +212,7 @@ function Promos({ list, run, demo }: { list: Promo[] | null; run: Run; demo: boo
           <p className="text-sm text-muted">Solo para clientes con cuenta. La ven en el menú y en su cuenta, y el descuento se aplica solo al pedir.</p>
           <div className="mt-4 grid gap-3">
             <Field label="Título"><input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 60))} placeholder="Jueves de clientes" className={inputClass} /></Field>
-            <Field label="Texto"><input value={body} onChange={(e) => setBody(e.target.value.slice(0, 240))} placeholder="10% en todos los sánguches pidiendo con tu cuenta" className={inputClass} /></Field>
+          
             <div className="grid grid-cols-2 gap-3">
               <Field label="Descuento">
                 <Select label="Descuento" value={percent} onChange={setPercent} options={PERCENTS.map((p) => ({ value: p, label: p ? `${p}%` : 'Sin descuento (solo aviso)' }))} />
