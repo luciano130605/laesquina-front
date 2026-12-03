@@ -31,7 +31,7 @@ type Props<T extends string | number> = {
 export default function Select<T extends string | number>({ value, options, onChange, label, tone = 'light', size = 'md', className = '', placeholder, tall = false }: Props<T>) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
-  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null)
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean; maxH: number } | null>(null)
   const btn = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const id = useId()
@@ -47,9 +47,16 @@ export default function Select<T extends string | number>({ value, options, onCh
     if (!open) return
     const place = () => {
       const r = btn.current!.getBoundingClientRect()
-      const h = Math.min(tall ? 420 : 320, options.length * 52 + 12, innerHeight - 24)
-      const up = r.bottom + h + 8 > innerHeight && r.top > h + 8
-      setPos({ left: r.left, top: up ? r.top - h - 6 : r.bottom + 6, width: Math.max(r.width, 200), up })
+      // Alto visible de verdad (en el celu, sin la barra del navegador ni el teclado).
+      const vh = window.visualViewport?.height ?? innerHeight
+      const ideal = Math.min(tall ? 420 : 320, options.length * 48 + 12)
+      const below = vh - r.bottom - 12
+      const above = r.top - 12
+      // Abajo si entra; si no, arriba si entra; si no, del lado con más lugar y achicada,
+      // así la última opción siempre se puede ver y elegir.
+      const up = below < ideal && (above >= ideal || above > below)
+      const maxH = Math.max(120, Math.min(ideal, up ? above : below))
+      setPos({ left: r.left, top: up ? r.top - maxH - 6 : r.bottom + 6, width: Math.max(r.width, 200), up, maxH })
     }
     place()
     addEventListener('resize', place)
@@ -138,8 +145,8 @@ export default function Select<T extends string | number>({ value, options, onCh
           id={id}
           role="listbox"
           aria-label={label}
-          style={{ left: Math.min(pos.left, innerWidth - pos.width - 8), top: pos.top, width: pos.width }}
-          className={`fixed z-[80] ${tall ? 'max-h-[420px]' : 'max-h-80'} overflow-y-auto rounded-2xl bg-card p-1.5 text-ink shadow-2xl ring-1 ring-line ${pos.up ? 'origin-bottom' : 'origin-top'} animate-pop-in`}
+          style={{ left: Math.min(pos.left, innerWidth - pos.width - 8), top: pos.top, width: pos.width, maxHeight: pos.maxH }}
+          className={`fixed z-[80] overflow-y-auto overscroll-contain rounded-2xl bg-card p-1.5 text-ink shadow-2xl ring-1 ring-line ${pos.up ? 'origin-bottom' : 'origin-top'} animate-pop-in`}
         >
           {options.map((o, i) => {
             const selected = o.value === value
