@@ -615,7 +615,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
   const stepNames = catalog.groups
     .filter((g) => catalog.options.some((o) => o.groupId === g.id && o.available))
     .map((g) => g.name.toLowerCase())
-  const stepsText = stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0] ?? ''
 
   // "Desde $X": lo más barato que se puede armar.
   const minPrice = sandwichPrice(
@@ -691,13 +690,14 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {canBuild ? (
         <button
           onClick={() => onBuild(null)}
-          className="relative mt-5 flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-[var(--accent)] py-4 pr-4 pl-5 text-left text-[var(--on-accent)] active:scale-[.99]"
+          className="mt-5 block w-full rounded-3xl bg-[var(--accent)] px-5 pt-6 pb-5 text-center text-[var(--on-accent)] active:scale-[.99]"
         >
-          <span className="min-w-0 flex-1">
-            <span className="block font-display text-[1.4rem] font-extrabold leading-tight">Armalo a tu gusto</span>
-            <span className="mt-0.5 block text-sm font-medium opacity-80">{stepsText ? `Elegís ${stepsText}` : 'Paso a paso'} · desde {formatPrice(minPrice)}</span>
+          <SandwichArt className="mx-auto w-36" />
+          <span className="mt-3 block titulo text-[1.7rem] leading-tight">Armalo a tu gusto</span>
+          {stepNames.length > 0 && <span className="mt-1 block text-sm font-medium opacity-75">{stepNames.map((n) => n[0].toUpperCase() + n.slice(1)).join(' → ')}</span>}
+          <span className="mt-4 block rounded-2xl bg-[var(--on-accent)] py-3.5 text-base font-bold text-[var(--accent)]">
+            Empezar · desde {formatPrice(minPrice)}
           </span>
-          <SandwichArt className="w-20 shrink-0" />
         </button>
       ) : (
         <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
