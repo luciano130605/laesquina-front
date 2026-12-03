@@ -66,6 +66,8 @@ export const store = {
   async updateShop(patch: Partial<Shop>) { await api<Shop>('PATCH', '/admin/shop', patch) },
   async uploadLogo(dataUrl: string) { return (await api<{ logoUrl: string }>('POST', '/admin/shop/logo', { dataUrl })).logoUrl },
   async removeLogo() { await api('DELETE', '/admin/shop/logo') },
+  /** Vaciar para entregar: borra pedidos y cuentas y deja la cuenta temporal. Cierra la sesión. */
+  async resetForDelivery(body: { password: string; confirm: string; team: boolean; menu: boolean }) { await api('POST', '/admin/reset', body) },
 
   saveGroup: saveItem('groups') as (g: Group) => Promise<void>,
   deleteGroup: deleteItem('groups'),
