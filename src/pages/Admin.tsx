@@ -1,7 +1,7 @@
 import { accentVars } from '../lib/theme'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ApiError, store } from '../lib/store'
+import { ApiError, DEMO_EVENT, store } from '../lib/store'
 import type { Catalog } from '../lib/types'
 import { useNow, useTitle } from '../lib/hooks'
 import { useLive } from '../lib/live'
@@ -39,6 +39,8 @@ export default function Admin() {
 
   const onError = useCallback((err: unknown) => {
     if (err instanceof ApiError && err.status === 401) return nav('/login', { replace: true })
+    // Modo prueba: ya se abre "Creá tu cuenta", no hace falta otro aviso.
+    if (err instanceof ApiError && err.code === 'demo') return
     setToast((err as Error)?.message || 'Algo salió mal')
   }, [nav])
 
@@ -50,7 +52,7 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     const session = await store.getSession()
-    if (!session || session.mustChange) return nav('/login', { replace: true })
+    if (!session) return nav('/login', { replace: true })
     setCatalog(await store.getCatalog())
   }, [nav])
 
@@ -75,9 +77,17 @@ export default function Admin() {
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-widest text-paper/60">Panel</p>
               <Brand name={shop.name} logoUrl={shop.logoUrl} light className="text-4xl" />
-              {shop.address && <p className="mt-1 text-sm text-paper/60">{shop.address}</p>}
+              {shop.address && <p className="mt-1 text-sm text-paper/90">{shop.address}</p>}
             </div>
-            {scheduleOf(shop).auto ? (
+            {shop.setupPending ? (
+              <button
+                onClick={() => window.dispatchEvent(new Event(DEMO_EVENT))}
+                title="Creá tu cuenta para abrir el local"
+                className="rounded-full bg-white/10 px-4 py-2 text-sm font-bold text-paper"
+              >
+                Cerrado · modo prueba
+              </button>
+            ) : scheduleOf(shop).auto ? (
               <AutoStatus open={openBySchedule(scheduleOf(shop), now)} closes={closingTime(scheduleOf(shop), now)} opens={nextOpening(scheduleOf(shop), now)} onClick={() => setTab('local')} />
             ) : (
               <button
@@ -147,7 +157,20 @@ export default function Admin() {
         {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'qr' && (
           <>
-            <QrTab shop={shop} />
+            {shop.setupPending ? (
+              <div className="max-w-lg rounded-2xl bg-card p-5 ring-1 ring-line">
+                <p className="font-semibold">El QR está disponible cuando crees tu cuenta</p>
+                <p className="mt-1 text-sm text-muted">Estás en modo prueba: el local figura cerrado y no se pueden tomar pedidos.</p>
+                <button
+                  onClick={() => window.dispatchEvent(new Event(DEMO_EVENT))}
+                  className="mt-4 rounded-full bg-primary px-4 py-2.5 text-sm font-bold text-on-primary"
+                >
+                  Crear mi cuenta
+                </button>
+              </div>
+            ) : (
+              <QrTab shop={shop} />
+            )}
             <TvSettingsPanel catalog={catalog} setCatalog={setCatalog} onError={onError} />
           </>
         )}
@@ -170,9 +193,7 @@ function AutoStatus({ open, closes, opens, onClick }: { open: boolean; closes: s
       title="Horario automático · tocá para cambiarlo"
       className={`flex items-center gap-2 rounded-full py-2 pr-4 pl-3 text-sm font-bold ${open ? 'bg-emerald-600 text-white' : 'bg-white/10 text-paper'}`}
     >
-      <Icon name="clock" className="size-4" />
       {open ? `Abierto · cierra ${closes}` : `Cerrado${opens ? ` · abre ${opens.replace(' a las ', ' ')}` : ''}`}
-      <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide">Auto</span>
     </button>
   )
 }

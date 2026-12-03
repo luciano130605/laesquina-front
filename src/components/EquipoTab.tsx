@@ -173,7 +173,7 @@ export default function EquipoTab({ shop, onShopChange, onError }: Props) {
         )}
 
         <form onSubmit={add} className="mt-3 flex gap-2">
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="Nombre (ej. Mica)" className={inputClass} aria-label="Nombre de la persona" />
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} placeholder="Nombre (ej. Valen)" className={inputClass} aria-label="Nombre de la persona" />
           <Button type="submit" disabled={!name.trim()}><Icon name="plus" className="size-4" /> Agregar</Button>
         </form>
       </section>

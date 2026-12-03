@@ -180,7 +180,7 @@ export default function CajaPedidos({ todayOrders, now }: { todayOrders: Order[]
     { label: 'Sánguches', value: String(stats.sandwiches) },
     { label: 'Pedidos', value: String(stats.total), sub: `${stats.cancelled} cancelados · ${stats.unpaid} sin pagar` },
     { label: 'Tiempo en cocina', value: stats.cook === null ? '—' : `${stats.cook} min`, sub: 'promedio, de cobrado a listo' },
-    { label: 'Calificación', value: stats.rating === null ? '—' : `${stats.rating.toFixed(1)} ★`, sub: stats.ratedCount ? `${stats.ratedCount} opiniones` : 'sin opiniones' },
+    { label: 'Calificación', value: stats.rating === null ? '—' : `${stats.rating.toFixed(1)}`, sub: stats.ratedCount ? `${stats.ratedCount} opiniones` : 'sin opiniones' },
   ]
   const maxHour = Math.max(1, ...stats.hours.map(([, n]) => n))
 
@@ -199,7 +199,6 @@ export default function CajaPedidos({ todayOrders, now }: { todayOrders: Order[]
           <input type="date" value={picked} max={today} onChange={(e) => e.target.value && setPicked(e.target.value)} aria-label="Día" className="rounded-xl bg-card px-3 py-2 text-sm ring-1 ring-line outline-none" />
         )}
         {loading && <span className="text-sm text-muted">Cargando…</span>}
-        {live && <span className="text-sm text-muted">Se actualiza solo</span>}
       </div>
       {error && <p className="rounded-xl bg-red-50 px-4 py-2 text-sm text-red-800">{error}</p>}
 

@@ -14,12 +14,8 @@ const SCALE = PREVIEW_W / ((210 / 25.4) * 96)
 const isLocal = (host: string) => ['localhost', '127.0.0.1', '[::1]'].includes(host)
 
 export default function QrTab({ shop }: { shop: Shop }) {
-  // Dirección que va en el QR: la actual, la IP de la compu en la red, o una
-  // que escribas vos (ej. un túnel https://xxxx.devtunnels.ms). Se recuerda.
-  const BASE_KEY = 'sanguche:qr-base'
-  const [lanOptions, setLanOptions] = useState<string[]>([])
-  const [base, setBase] = useState(() => localStorage.getItem(BASE_KEY) || location.origin)
-  const [custom, setCustom] = useState('')
+  // El QR apunta a esta misma página (en producción, el dominio del local).
+  const base = location.origin
   const [png, setPng] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [layout, setLayout] = useState<PrintLayout>(() => (localStorage.getItem(LAYOUT_KEY) as PrintLayout) || 'cartel')
@@ -27,22 +23,6 @@ export default function QrTab({ shop }: { shop: Shop }) {
 
   function pickLayout(l: PrintLayout) { setLayout(l); localStorage.setItem(LAYOUT_KEY, l) }
   function toggleLink(v: boolean) { setShowLink(v); localStorage.setItem(LINK_KEY, v ? '1' : '0') }
-
-  useEffect(() => {
-    fetch('/__demo/net')
-      .then((r) => (r.ok ? r.json() : { urls: [] }))
-      .then(({ urls }: { urls: string[] }) => setLanOptions(urls.map((u) => u.replace(/\/$/, ''))))
-      .catch(() => {})
-  }, [])
-
-  function choose(value: string) {
-    const clean = value.trim().replace(/\/+$/, '')
-    try { new URL(clean) } catch { return }
-    setBase(clean)
-    localStorage.setItem(BASE_KEY, clean)
-  }
-
-  const options = [...new Set([location.origin, ...lanOptions, base])]
 
   const url = `${base}/`
   const unreachable = (() => { try { return isLocal(new URL(base).hostname) } catch { return false } })()
@@ -97,32 +77,7 @@ export default function QrTab({ shop }: { shop: Shop }) {
           </p>
         </div>
 
-        <div className="rounded-xl bg-card p-4 ring-1 ring-line">
-          <p className="flex items-center gap-1.5 text-sm font-semibold"><Icon name="qr" /> Dirección del QR</p>
-          <div className="mt-2 flex flex-col gap-1.5">
-            {options.map((o) => (
-              <label key={o} className="flex cursor-pointer items-center gap-2 text-sm">
-                <input type="radio" name="qr-base" checked={base === o} onChange={() => choose(o)} className="accent-[var(--accent)]" />
-                <span className="truncate font-medium">{o}</span>
-                <span className="shrink-0 text-xs text-muted">
-                  {o === location.origin ? 'esta pestaña' : lanOptions.includes(o) ? 'misma WiFi' : 'personalizada'}
-                </span>
-              </label>
-            ))}
-          </div>
-          <form
-            onSubmit={(e) => { e.preventDefault(); choose(custom); setCustom('') }}
-            className="mt-3 flex gap-2"
-          >
-            <input
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              placeholder="Otra: https://xxxx-5173.brs.devtunnels.ms"
-              className="min-w-0 flex-1 rounded-lg border border-line bg-paper px-3 py-2 text-sm outline-none focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
-            />
-            <Button type="submit" variant="secondary" className="py-2" disabled={!custom.trim()}>Usar</Button>
-          </form>
-        </div>
+      
         {unreachable && (
           <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950 ring-1 ring-amber-200">
             <p className="flex items-center gap-1.5 font-semibold"><Icon name="alert" /> El celular no puede abrir “localhost”</p>
@@ -162,10 +117,10 @@ export default function QrTab({ shop }: { shop: Shop }) {
               download={'qr-laesquina.png'}
               className="inline-flex items-center gap-1.5 rounded-xl bg-ink px-4 py-2.5 text-sm font-semibold text-paper hover:bg-ink/85"
             >
-              <Icon name="download" /> Descargar PNG
+               Descargar PNG
             </a>
           )}
-          <Button variant="secondary" onClick={() => window.print()} disabled={!png}><Icon name="print" /> Imprimir</Button>
+          <Button variant="secondary" onClick={() => window.print()} disabled={!png}>Imprimir</Button>
           <Button variant="secondary" onClick={copy}><Icon name={copied ? 'check' : 'copy'} /> {copied ? '¡Copiado!' : 'Copiar link'}</Button>
         </div>
 

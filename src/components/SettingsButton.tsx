@@ -27,7 +27,7 @@ export default function SettingsButton({ catalog, setCatalog, onError }: {
         title="Ajustes"
         className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold text-paper/80 hover:bg-white/10 hover:text-paper"
       >
-        <Icon name="settings" className="size-5" /> Ajustes
+        <Icon name="settings" className="size-5" /> 
       </button>
       <Modal open={open} onClose={() => setOpen(false)} title="Ajustes">
         <div className="space-y-5">
