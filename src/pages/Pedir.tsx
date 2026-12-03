@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
 import {
-  cartTotal, comboChoices, comboContents, comboExtrasPrice, comboForSandwich, comboProductIds, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
+  cartTotal, comboChoices, comboContents, comboOffer, comboSandwichPrice, comboExtrasPrice, comboForSandwich, comboProductIds, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
   sandwichPrice, validateSandwich,
 } from '../lib/pricing'
 import { formatPrice, pickupLong } from '../lib/format'
@@ -82,7 +82,8 @@ export default function Pedir() {
   // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.
   const [view, setView] = useState<View>(() =>
     params.get('revisar') && cart.length && name ? { name: 'review' }
-      : groupId && name ? { name: 'home' } // al sumarse a un grupo ya sabemos quién es
+      // Si ya puso su nombre otra vez, entra directo; "No soy …" lo deja cambiarlo.
+      : name ? { name: 'home' }
       : { name: 'welcome' },
   )
   const [note, setNote] = useState('')
@@ -185,12 +186,51 @@ export default function Pedir() {
   const count = cart.reduce((n, l) => n + (l.type === 'product' ? l.qty : 1), 0)
 
   function addSandwich(presetId: string | null, optionIds: string[], editKey: string | null) {
+    const editing = editKey ? cart.find((l) => l.key === editKey) : null
+    if (editing?.type === 'combo' && catalog) {
+      changeComboSandwich(editing, presetId, optionIds)
+      setView({ name: 'review' })
+      return
+    }
     setCart((c) =>
       editKey
-        ? c.map((l) => (l.key === editKey ? { type: 'sandwich', key: editKey, presetId, optionIds } : l))
+        ? c.map((l) => (l.key === editKey ? { type: 'sandwich', key: editKey, presetId, optionIds, ...(l.who ? { who: l.who } : {}) } : l))
         : [...c, { type: 'sandwich', key: newKey(), presetId, optionIds }],
     )
     setView(editKey ? { name: 'review' } : { name: 'home' })
+  }
+
+  /**
+   * Cambiar el sánguche de un combo. Si vale lo mismo que el del combo, queda en el combo; si vale
+   * lo de otro combo (ej. lo hizo premium), pasa a ese; si no entra en ninguno, quedan el
+   * sánguche y la bebida por separado.
+   */
+  function changeComboSandwich(line: Extract<CartLine, { type: 'combo' }>, presetId: string | null, optionIds: string[]) {
+    if (!catalog) return
+    const current = catalog.combos.find((c) => c.id === line.comboId)
+    const price = sandwichPrice(catalog, optionIds)
+    // Si cambió el de la casa, deja de llamarse así (en la cocina figura como "Sánguche armado").
+    const base = presetId ? catalog.presets.find((p) => p.id === presetId) : null
+    if (base && isModified(base.optionIds, optionIds)) presetId = null
+    const target = current && comboSandwichPrice(catalog, current) === price ? current : comboForSandwich(catalog, optionIds)
+    const who = line.who ? { who: line.who } : {}
+    if (target) {
+      // La bebida elegida se mantiene si también va en el combo nuevo.
+      const keep = line.productIds?.every((id, i) => target.productIds[i] && comboChoices(catalog, target.productIds[i]).some((p) => p.id === id))
+      setCart((c) => c.map((l) => (l.key === line.key
+        ? { type: 'combo', key: l.key, comboId: target.id, presetId, optionIds, ...(keep && line.productIds ? { productIds: line.productIds } : {}), ...who }
+        : l)))
+      setNotice(target.id !== current?.id ? `Ese sánguche es de otro precio: lo pasamos a ${target.name} (${formatPrice(target.price)}).` : null)
+      return
+    }
+    const drinks = current ? comboProductIds(catalog, current, line.productIds) : []
+    setCart((c) => c.flatMap((l): CartLine[] => (l.key === line.key
+      ? [
+          { type: 'sandwich', key: l.key, presetId, optionIds, ...who },
+          ...drinks.map((productId): CartLine => ({ type: 'product', key: newKey(), productId, qty: 1, ...who })),
+        ]
+      : [l])))
+    setNotice('Ese sánguche no entra en ningún combo: quedaron el sánguche y la bebida por separado.')
   }
 
   function addCombo(c: Combo) {
@@ -276,6 +316,14 @@ export default function Pedir() {
     }
   }
 
+  // Editando el sánguche de un combo: avisar de qué precio tiene que ser.
+  const editingLine = view.name === 'builder' && view.editKey ? cart.find((l) => l.key === view.editKey) : null
+  const editingCombo = editingLine?.type === 'combo' ? catalog.combos.find((c) => c.id === editingLine.comboId) : null
+  const editingTier = editingCombo ? comboSandwichPrice(catalog, editingCombo) : null
+  const comboNote = editingCombo && editingTier != null
+    ? `${editingCombo.name}: elegí un sánguche de ${formatPrice(editingTier)}. Si queda de otro precio, pasa al combo que corresponda.`
+    : undefined
+
   return (
     <div style={accent} className="mx-auto min-h-dvh max-w-md bg-paper">
       {view.name === 'welcome' && (
@@ -306,7 +354,11 @@ export default function Pedir() {
           onAddPreset={(p) => addSandwich(p.id, p.optionIds, null)}
           onAddCombo={addCombo}
           onProductQty={setProductQty}
-          onRename={() => setView({ name: 'welcome' })}
+          onRename={() => {
+            setName('')
+            localStorage.removeItem(NAME_KEY)
+            setView({ name: 'welcome' })
+          }}
           a11y={a11y}
           onA11y={toggleA11y}
           group={groupId ? { id: groupId, host: group?.hostName ?? '…' } : null}
@@ -326,6 +378,7 @@ export default function Pedir() {
           initial={view}
           onCancel={() => setView(view.editKey ? { name: 'review' } : { name: 'home' })}
           onDone={(ids, presetId) => addSandwich(presetId, ids, view.editKey)}
+          note={comboNote}
         />
       )}
 
@@ -342,6 +395,16 @@ export default function Pedir() {
           onNote={setNote}
           onBack={() => { setNotice(null); setView({ name: 'home' }) }}
           onEdit={(l) => setView({ name: 'builder', presetId: l.presetId, optionIds: l.optionIds, editKey: l.key })}
+          onEditCombo={(l) => {
+            const c = catalog.combos.find((x) => x.id === l.comboId)
+            const preset = c ? catalog.presets.find((p) => p.id === c.presetId) : null
+            setView({
+              name: 'builder',
+              presetId: l.optionIds?.length ? l.presetId ?? null : preset?.id ?? null,
+              optionIds: l.optionIds?.length ? l.optionIds : preset?.optionIds ?? [],
+              editKey: l.key,
+            })
+          }}
           onRemove={(key) => setCart((c) => c.filter((l) => l.key !== key))}
           onRestore={(l, i) => setCart((c) => (c.some((x) => x.key === l.key) ? c : [...c.slice(0, Math.max(0, i)), l, ...c.slice(Math.max(0, i))]))}
           onRepeat={(l) => setCart((c) => {
@@ -594,7 +657,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                       {saving > 0 && <span className="mt-1 block text-xs tabular-nums text-muted line-through">{formatPrice(regular)}</span>}
                     </span>
                   </div>
-                  <p className="mt-1 text-[15px] leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
+                  <p className="mt-1 text-[15px] leading-snug text-muted">{comboOffer(catalog, c).join(' + ')}</p>
                   {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
                   <button
                     onClick={() => { onAddCombo(c); setAdded(c.id) }}
@@ -693,7 +756,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
 // ---------------------------------------------------------------------------
 
-function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onRestore, onRepeat, onToCombo, onComboDrink, onFromCombo, onClear, onProductQty, onConfirm, inGroup, timing }: {
+function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onEditCombo, onRemove, onRestore, onRepeat, onToCombo, onComboDrink, onFromCombo, onClear, onProductQty, onConfirm, inGroup, timing }: {
   catalog: Catalog
   inGroup: boolean
   timing: Timing | null
@@ -707,6 +770,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   onNote: (n: string) => void
   onBack: () => void
   onEdit: (l: Extract<CartLine, { type: 'sandwich' }>) => void
+  /** Cambiar el sánguche de un combo (de su mismo precio). */
+  onEditCombo: (l: Extract<CartLine, { type: 'combo' }>) => void
   onRemove: (key: string) => void
   /** Vuelve a poner una línea que se sacó (Deshacer). */
   onRestore: (l: CartLine, index: number) => void
@@ -862,6 +927,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                         )
                       })}
                       <div className="mt-3 flex flex-wrap gap-2">
+                        <LineAction onClick={() => onEditCombo(l)}>Cambiar sánguche</LineAction>
                         {own && <LineAction onClick={() => onFromCombo(l)}>Sin combo</LineAction>}
                         <LineAction onClick={() => onRepeat(l)}>Repetir</LineAction>
                         <LineAction onClick={() => remove(l)} muted>Quitar</LineAction>
