@@ -156,7 +156,7 @@ function Clientes({ list, run, demo }: { list: CustomerRow[] | null; run: Run; d
                   }}>Canjear premio</Button>
                 )}
                 <Button variant="ghost" className="py-1.5" onClick={async () => {
-                  if (await ask({ title: `¿Preguntarle a ${c.name} por qué dejó de venir?`, message: c.push ? 'Le llega un aviso al celular.' : 'No tiene avisos activados: le llega por mail.', confirmLabel: 'Preguntar' }))
+                  if (await ask({ title: `¿Preguntarle a ${c.name} por qué dejó de venir?`, message: c.push ? 'Le llega un mail y un aviso al celular.' : 'Le llega un mail (no tiene avisos activados).', confirmLabel: 'Preguntar' }))
                     await run(async () => { const r = await store.sendWinback(c.id); return r }, 'Listo, le preguntamos')
                 }}>{c.winbackAsked ? 'Volver a preguntar por qué no viene' : 'Preguntar ya por qué no viene'}</Button>
               </div>
@@ -165,7 +165,7 @@ function Clientes({ list, run, demo }: { list: CustomerRow[] | null; run: Run; d
         ))}
       </ul>
       <p className="text-xs text-muted">
-        A quien compró {WINBACK_MIN_ORDERS} veces o más y hace {WINBACK_DAYS} días que no compra, se le pregunta solo (una vez): por aviso al celular, o por mail si no tiene avisos.
+        A quien compró {WINBACK_MIN_ORDERS} veces o más y hace {WINBACK_DAYS} días que no compra, se le pregunta solo (una vez), por mail y con un aviso al celular si lo tiene activado.
       </p>
     </div>
   )
@@ -258,7 +258,7 @@ function Promos({ list, run, demo }: { list: Promo[] | null; run: Run; demo: boo
                     <Checkbox checked={v.push} onChange={(x) => setVia({ ...via, [p.id]: { ...v, push: x } })} className="text-sm">Aviso al celular</Checkbox>
                     <Checkbox checked={v.mail} onChange={(x) => setVia({ ...via, [p.id]: { ...v, mail: x } })} className="text-sm">Mail</Checkbox>
                     <Button className="ml-auto py-1.5" disabled={!v.push && !v.mail} onClick={async () => {
-                      if (await ask({ title: `¿Mandar "${p.title}" ahora?`, message: 'Le llega a todos los clientes con cuenta. Por mail, solo a los que aceptaron promos (y si ya les llegó el aviso, no les llega también el mail).', confirmLabel: 'Mandar' }))
+                      if (await ask({ title: `¿Mandar "${p.title}" ahora?`, message: 'Le llega a todos los clientes con cuenta. Por mail, a los que aceptaron promos; si elegiste solo aviso, a los que no tienen avisos (iPhone) les llega por mail.', confirmLabel: 'Mandar' }))
                         await run(async () => { const r = await store.sendPromo(p.id, v); return r }, 'Promo mandada')
                     }}>Mandar ahora</Button>
                   </div>
