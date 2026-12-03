@@ -17,13 +17,14 @@ export function useStaff() {
   const toLogin = useCallback(() => nav(`/login?volver=${encodeURIComponent(pathname)}`, { replace: true }), [nav, pathname])
   const handle = useCallback((e: unknown) => {
     if (e instanceof ApiError && e.status === 401) return toLogin()
+    if (e instanceof ApiError && e.code === 'demo') return
     setError((e as Error).message)
   }, [toLogin])
 
   useEffect(() => {
     ;(async () => {
       const session = await store.getSession()
-      if (!session || session.mustChange) return toLogin()
+      if (!session) return toLogin()
       const [c, team] = await Promise.all([store.getCatalog(), store.listCooks()])
       setShop(c.shop)
       setCooks(team)

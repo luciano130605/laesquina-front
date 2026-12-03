@@ -1,6 +1,6 @@
 import type {
   Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, Option, Order, OrderStatus, Preset, Product,
-  PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
+  PinArea, PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
 } from './types'
 
 /**
@@ -16,11 +16,16 @@ export const apiAsset = (url: string | null | undefined) => (url && url.startsWi
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  code?: string
+  constructor(status: number, message: string, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
+
+/** Se dispara cuando la cuenta de prueba intenta cambiar algo: abre "Creá tu cuenta". */
+export const DEMO_EVENT = 'laesquina:modo-prueba'
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
@@ -36,7 +41,11 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
     throw new ApiError(0, 'No hay conexión. Revisá internet y probá de nuevo.')
   }
   const data = await res.json().catch(() => null)
-  if (!res.ok) throw new ApiError(res.status, (data as { error?: string } | null)?.error ?? 'Algo salió mal. Probá de nuevo.')
+  if (!res.ok) {
+    const { error, code } = (data ?? {}) as { error?: string; code?: string }
+    if (code === 'demo') window.dispatchEvent(new Event(DEMO_EVENT))
+    throw new ApiError(res.status, error ?? 'Algo salió mal. Probá de nuevo.', code)
+  }
   return data as T
 }
 
@@ -57,17 +66,20 @@ export const store = {
   // ---------- Sesión ----------
   getSession: () => api<Session | null>('GET', '/auth/me'),
   signIn: (email: string, password: string) => api<Session>('POST', '/auth/login', { email, password }),
-  changeCredentials: (body: { currentPassword: string; email: string; password: string }) => api<{ email: string }>('POST', '/auth/credentials', body),
+  /** Cuenta de prueba → cuenta real (o cambiar correo y contraseña). Cierra la sesión. */
+  createAccount: (body: { email: string; password: string; currentPassword?: string; adminPin?: string; cajaPin?: string }) =>
+    api<{ email: string }>('POST', '/auth/credentials', body),
+  /** PIN del panel o de la caja. Tira error si es incorrecto. */
+  async checkPin(area: PinArea, pin: string) { await api('POST', '/auth/pin', { area, pin }) },
+  async setPins(pins: Partial<Record<PinArea, string>>) { await api('PUT', '/admin/pins', pins) },
   async signOut() { await api('POST', '/auth/logout') },
 
   // ---------- Local y catálogo ----------
   getPublicCatalog: () => api<Catalog>('GET', '/public/catalog'),
   getCatalog: () => api<Catalog>('GET', '/admin/catalog'),
   async updateShop(patch: Partial<Shop>) { await api<Shop>('PATCH', '/admin/shop', patch) },
-  async uploadLogo(dataUrl: string) { return (await api<{ logoUrl: string }>('POST', '/admin/shop/logo', { dataUrl })).logoUrl },
-  async removeLogo() { await api('DELETE', '/admin/shop/logo') },
   /** Vaciar para entregar: borra pedidos y cuentas y deja la cuenta temporal. Cierra la sesión. */
-  async resetForDelivery(body: { password: string; confirm: string; team: boolean; menu: boolean }) { await api('POST', '/admin/reset', body) },
+  resetForDelivery: (body: { password: string; confirm: string; team: boolean; menu: boolean }) => api<{ email: string }>('POST', '/admin/reset', body),
 
   saveGroup: saveItem('groups') as (g: Group) => Promise<void>,
   deleteGroup: deleteItem('groups'),

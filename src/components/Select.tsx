@@ -127,7 +127,7 @@ export default function Select<T extends string | number>({ value, options, onCh
         onKeyDown={onKey}
         className={`flex items-center justify-between gap-2 rounded-xl text-left font-semibold transition ${
           size === 'sm' ? 'px-2.5 py-1.5 text-sm' : 'px-3.5 py-2.5 text-[15px]'
-        } ${dark ? 'bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15' : 'bg-paper text-ink ring-1 ring-line hover:ring-muted/60'} ${open ? (dark ? 'ring-white/40' : 'ring-ink') : ''} ${className}`}
+        } ${dark ? 'bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15' : 'bg-card text-ink ring-1 ring-line hover:ring-muted/60'} ${open ? (dark ? 'ring-white/40' : 'ring-ink') : ''} ${className}`}
       >
         <span className={`truncate ${current ? '' : dark ? 'text-white/50' : 'text-muted'}`}>{current?.label ?? placeholder ?? '—'}</span>
         <Icon name="down" className={`size-4 shrink-0 transition ${open ? 'rotate-180' : ''} ${dark ? 'text-white/60' : 'text-muted'}`} />

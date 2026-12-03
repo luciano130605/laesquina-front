@@ -48,7 +48,7 @@ function Grid({ cols, rows, children }: { cols: number; rows: number; children: 
 }
 
 function Steps({ accent, size }: { accent: string; size: 'lg' | 'sm' }) {
-  const steps = ['Escaneá el QR', 'Armá tu sánguche', 'Pagás en caja']
+  const steps = ['Escaneá el QR', 'Armá tu sánguche', 'Pagás en caja o con Mercado Pago']
   const lg = size === 'lg'
   return (
     <ol className="flex justify-center" style={{ gap: lg ? '8mm' : '3mm' }}>

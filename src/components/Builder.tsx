@@ -5,6 +5,7 @@ import { formatDelta, formatPrice } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { Icon } from './ui'
 import Screen from './Screen'
+import { useConfirm } from './Confirm'
 
 type Props = {
   catalog: Catalog
@@ -29,6 +30,24 @@ export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
     return initial.optionIds.filter((id) => ok.has(id))
   })
 
+  const ask = useConfirm()
+  const editing = !!initial.editKey
+  /** La cruz: si ya eligió algo, pregunta antes de tirar lo armado. */
+  const close = async () => {
+    const changed = editing ? isModified(initial.optionIds, ids) : ids.length > 0
+    if (changed) {
+      const ok = await ask({
+        title: editing ? '¿Descartar los cambios?' : '¿Salir sin agregar el sánguche?',
+        message: editing ? 'Tu sánguche queda como estaba antes de editarlo.' : 'Se pierde lo que fuiste armando.',
+        confirmLabel: editing ? 'Descartar' : 'Salir',
+        cancelLabel: 'Seguir armando',
+        danger: true,
+      })
+      if (!ok) return
+    }
+    onCancel()
+  }
+
   const price = sandwichPrice(catalog, ids)
   const preset = initial.presetId ? catalog.presets.find((p) => p.id === initial.presetId) : null
   const modified = preset ? isModified(preset.optionIds, ids) : false
@@ -49,7 +68,7 @@ export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
         <button onClick={onBack} className="-ml-2 flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-muted">
           <Icon name="back" /> {backLabel}
         </button>
-        <button onClick={onCancel} aria-label="Cancelar" className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink/5">
+        <button onClick={close} aria-label="Cancelar" className="grid size-9 place-items-center rounded-full text-muted hover:bg-ink/5">
           <Icon name="x" />
         </button>
       </div>
@@ -139,7 +158,7 @@ export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
     <Screen
       top={top(
         backToReview ? 'Revisión' : step === 0 ? 'Volver' : groups[step - 1].name,
-        () => (backToReview ? goTo(reviewStep) : step === 0 ? onCancel() : goTo(step - 1)),
+        () => (backToReview ? goTo(reviewStep) : step === 0 ? close() : goTo(step - 1)),
         `${title}${modified ? ' (modificado)' : ''} · paso ${step + 1} de ${groups.length + 1}`,
       )}
       bottom={
@@ -148,7 +167,7 @@ export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
           disabled={missing > 0}
           className="flex w-full items-center justify-between rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-[var(--on-accent)] transition disabled:opacity-40"
         >
-          <span className="flex items-center gap-1.5">{nextLabel}{missing === 0 && <Icon name="next" />}</span>
+          <span className="flex items-center gap-1.5">{nextLabel}</span>
           {price > 0 && <span className="tabular-nums">{formatPrice(price)}</span>}
         </button>
       }

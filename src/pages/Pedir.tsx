@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
 import {
-  cartTotal, comboContents, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
+  cartTotal, comboChoices, comboContents, comboExtrasPrice, comboForSandwich, comboProductIds, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
   sandwichPrice, validateSandwich,
 } from '../lib/pricing'
 import { formatPrice, pickupLong } from '../lib/format'
@@ -15,6 +15,7 @@ import Brand from '../components/Brand'
 import { useConfirm } from '../components/Confirm'
 import TimingFields, { type Timing } from '../components/TimingFields'
 import Screen from '../components/Screen'
+import Select from '../components/Select'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
@@ -53,7 +54,8 @@ function stillAvailable(catalog: Catalog, lines: CartLine[]) {
       else gone.push(p?.name ?? 'un producto')
     } else if (l.type === 'combo') {
       const c = catalog.combos.find((c) => c.id === l.comboId)
-      if (c && !comboProblem(catalog, c)) ok.push(l)
+      const ownOk = !l.optionIds?.length || !validateSandwich(catalog.groups, catalog.options, l.optionIds)
+      if (c && !comboProblem(catalog, c) && ownOk) ok.push(l)
       else gone.push(c?.name ?? 'un combo')
     } else if (validateSandwich(catalog.groups, catalog.options, l.optionIds)) {
       gone.push((l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'un sánguche armado')
@@ -149,7 +151,7 @@ export default function Pedir() {
 
   const open = isShopOpen(shop, now)
   // Para más tarde hace falta Mercado Pago (se paga en el momento).
-  const canLater = !groupId && !!shop.scheduling?.enabled && !!shop.mercadoPago
+  const canLater = !groupId && !shop.setupPending && !!shop.scheduling?.enabled && !!shop.mercadoPago
   // Si vino a sumarse a un grupo, puede aunque esté cerrado (el grupo se paga y se retira más tarde).
   if (!open && !later && !(groupId && shop.mercadoPago)) {
     const opens = scheduleOf(shop).auto ? nextOpening(scheduleOf(shop), now) : null
@@ -160,18 +162,18 @@ export default function Pedir() {
           <p className="mt-6 text-sm font-semibold uppercase tracking-widest text-[var(--accent)]">Cerrado</p>
           {opens && (
             <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2 text-lg font-bold text-[var(--on-accent)]">
-              <Icon name="clock" className="size-5" /> Abrimos {opens}
+               Abrimos {opens}
             </p>
           )}
-          <p className="mt-3 text-lg text-cream/70">
-            {shop.closedMessage || (canLater ? 'Pero podés pedir ahora y retirarlo más tarde.' : opens ? 'Volvé a esta página a esa hora y pedí desde acá.' : 'En este momento no estamos tomando pedidos.')}
+          <p className="mt-3 text-lg text-cream">
+            {canLater ? 'Pero podés pedir ahora y retirarlo más tarde.' : opens ? 'Volvé a esta página a esa hora y pedí desde acá.' : 'En este momento no estamos tomando pedidos.'}
           </p>
           {canLater && (
             <button
               onClick={() => { setLater(true); setPayMp(true) }}
               className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-cream px-6 py-4 text-lg font-bold text-deli shadow-xl active:scale-[.98]"
             >
-              <Icon name="clock" className="size-5" /> Pedir para retirar más tarde
+              Pedir para retirar más tarde
             </button>
           )}
         </Centered>
@@ -341,6 +343,25 @@ export default function Pedir() {
           onBack={() => { setNotice(null); setView({ name: 'home' }) }}
           onEdit={(l) => setView({ name: 'builder', presetId: l.presetId, optionIds: l.optionIds, editKey: l.key })}
           onRemove={(key) => setCart((c) => c.filter((l) => l.key !== key))}
+          onRestore={(l, i) => setCart((c) => (c.some((x) => x.key === l.key) ? c : [...c.slice(0, Math.max(0, i)), l, ...c.slice(Math.max(0, i))]))}
+          onRepeat={(l) => setCart((c) => {
+            const i = c.findIndex((x) => x.key === l.key)
+            return [...c.slice(0, i + 1), { ...l, key: newKey() }, ...c.slice(i + 1)]
+          })}
+          onToCombo={(l, combo) => setCart((c) => c.map((x) => (x.key === l.key
+            ? { type: 'combo', key: x.key, comboId: combo.id, presetId: l.presetId, optionIds: l.optionIds, ...(l.who ? { who: l.who } : {}) }
+            : x)))}
+          onComboDrink={(key, slot, productId) => setCart((c) => c.map((x) => {
+            if (x.key !== key || x.type !== 'combo') return x
+            const combo = catalog.combos.find((k) => k.id === x.comboId)
+            if (!combo) return x
+            const productIds = comboProductIds(catalog, combo, x.productIds)
+            productIds[slot] = productId
+            return { ...x, productIds }
+          }))}
+          onFromCombo={(l) => setCart((c) => c.map((x) => (x.key === l.key && l.optionIds?.length
+            ? { type: 'sandwich', key: x.key, presetId: l.presetId ?? null, optionIds: l.optionIds, ...(l.who ? { who: l.who } : {}) }
+            : x)))}
           onClear={() => { setCart([]); setNotice(null); setError(null); setView({ name: 'home' }) }}
           onProductQty={setProductQty}
           onConfirm={confirm}
@@ -391,7 +412,8 @@ function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost: _gro
     
         <h1 className="mt-3"><Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[2.6rem]" /></h1>
         {catalog.shop.address && (
-          <p className="mt-2 flex items-center gap-1.5 text-sm text-cream/80"><Icon name="Pin" className="size-4" />{catalog.shop.address}</p>
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-cream">
+            {catalog.shop.address}</p>
         )}
       </div>
 
@@ -671,7 +693,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
 // ---------------------------------------------------------------------------
 
-function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onClear, onProductQty, onConfirm, inGroup, timing }: {
+function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onRemove, onRestore, onRepeat, onToCombo, onComboDrink, onFromCombo, onClear, onProductQty, onConfirm, inGroup, timing }: {
   catalog: Catalog
   inGroup: boolean
   timing: Timing | null
@@ -686,6 +708,16 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   onBack: () => void
   onEdit: (l: Extract<CartLine, { type: 'sandwich' }>) => void
   onRemove: (key: string) => void
+  /** Vuelve a poner una línea que se sacó (Deshacer). */
+  onRestore: (l: CartLine, index: number) => void
+  /** Agrega otro igual, justo debajo. */
+  onRepeat: (l: CartLine) => void
+  /** Pasa un sánguche armado al combo de su mismo precio (le suma la bebida). */
+  onToCombo: (l: Extract<CartLine, { type: 'sandwich' }>, combo: Combo) => void
+  /** Cambia la bebida de un combo (slot = qué acompañamiento). */
+  onComboDrink: (key: string, slot: number, productId: string) => void
+  /** Vuelve a dejar el sánguche solo, sin el combo. */
+  onFromCombo: (l: Extract<CartLine, { type: 'combo' }>) => void
   onClear: () => void
   onProductQty: (productId: string, qty: number) => void
   onConfirm: () => void
@@ -703,6 +735,26 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   }
   const optionById = new Map(catalog.options.map((o) => [o.id, o]))
   const total = cartTotal(catalog, cart)
+  const items = cart
+  // Quitar con "Deshacer" (sin preguntar).
+  const [removed, setRemoved] = useState<{ line: CartLine; index: number; label: string } | null>(null)
+  useEffect(() => {
+    if (!removed) return
+    const t = setTimeout(() => setRemoved(null), 6000)
+    return () => clearTimeout(t)
+  }, [removed])
+  const labelOf = (l: CartLine) =>
+    l.type === 'combo' ? catalog.combos.find((c) => c.id === l.comboId)?.name ?? 'el combo'
+      : l.type === 'sandwich' ? (l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'el sánguche armado'
+        : 'la bebida'
+  const remove = (l: CartLine) => {
+    setRemoved({ line: l, index: cart.findIndex((x) => x.key === l.key), label: labelOf(l) })
+    onRemove(l.key)
+  }
+  const undo = () => {
+    if (removed) onRestore(removed.line, removed.index)
+    setRemoved(null)
+  }
   const viaMp = !!timing && (timing.later || timing.payMp)
   const pickupText = timing?.later && timing.pickupAt ? pickupLong(timing.pickupAt) : null
 
@@ -750,60 +802,112 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
       )}
 
       {cart.length === 0 ? (
-        <p className="mt-2 text-muted">Todavía no agregaste nada.</p>
+        <div className="mt-2 rounded-2xl bg-card p-5 text-center ring-1 ring-line">
+          <p className="font-semibold">Todavía no agregaste nada.</p>
+          <button onClick={onBack} className="mt-3 rounded-full bg-[var(--accent)] px-4 py-2.5 text-sm font-bold text-[var(--on-accent)]">
+            Armar un sánguche
+          </button>
+        </div>
       ) : (
-        <ul className="divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
-          {cart.map((l) => {
-            if (l.type === 'product') {
-              const p = catalog.products.find((p) => p.id === l.productId)
-              if (!p) return null
-              return (
-                <li key={l.key} className="flex items-center gap-3 px-4 py-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{p.name}</p>
-                    <p className="text-sm tabular-nums text-muted">{formatPrice(lineTotal(catalog, l))}</p>
-                  </div>
-                  <Stepper value={l.qty} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
-                </li>
-              )
-            }
-            if (l.type === 'combo') {
-              const c = catalog.combos.find((c) => c.id === l.comboId)
-              if (!c) return null
-              return (
-                <li key={l.key} className="px-4 py-3">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <p className="font-semibold">{c.name}</p>
-                    <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
-                  </div>
-                  <p className="mt-0.5 text-sm leading-snug text-muted">{comboContents(catalog, c).join(' + ')}</p>
-                  <div className="mt-1.5 flex gap-4 text-sm font-semibold">
-                    <button onClick={() => onRemove(l.key)} className="text-muted">Quitar</button>
-                  </div>
-                </li>
-              )
-            }
-            const preset = l.presetId ? catalog.presets.find((p) => p.id === l.presetId) : null
-            return (
-              <li key={l.key} className="px-4 py-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="font-semibold">
-                    {preset?.name ?? 'Sánguche armado'}
-                    {preset && isModified(preset.optionIds, l.optionIds) && <span className="font-normal text-muted"> (modificado)</span>}
-                  </p>
-                  <span className="shrink-0 font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
-                </div>
-                <p className="mt-0.5 text-sm leading-snug text-muted">
-                  {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
-                </p>
-                <div className="mt-1.5 flex gap-4 text-sm font-semibold">
-                  <button onClick={() => onEdit(l)} className="text-[var(--accent)]">Editar</button>
-                  <button onClick={() => onRemove(l.key)} className="text-muted">Quitar</button>
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <>
+          {items.length > 0 && (
+            <ul className="space-y-3">
+              {items.map((l) => {
+                if (l.type === 'product') {
+                  const p = catalog.products.find((p) => p.id === l.productId)
+                  if (!p) return null
+                  return (
+                    <li key={l.key} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold">{p.name}</p>
+                        <p className="text-sm tabular-nums text-muted">{formatPrice(lineTotal(catalog, l))}</p>
+                      </div>
+                      <Stepper value={l.qty} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                    </li>
+                  )
+                }
+                if (l.type === 'combo') {
+                  const c = catalog.combos.find((c) => c.id === l.comboId)
+                  if (!c) return null
+                  const own = l.optionIds?.length ? l.optionIds : null
+                  const ownName = own ? (l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'Sánguche armado' : null
+                  const chosen = comboProductIds(catalog, c, l.productIds)
+                  const sandwichText = own
+                    ? `${ownName}: ${own.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}`
+                    : comboContents(catalog, c)[0]
+                  return (
+                    <li key={l.key} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <p className="font-semibold">{c.name}</p>
+                        <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
+                      </div>
+                      <p className="mt-0.5 text-sm leading-snug text-muted">{sandwichText}</p>
+                      {c.productIds.map((original, slot) => {
+                        const choices = comboChoices(catalog, original).filter((p) => p.available || p.id === chosen[slot])
+                        const pname = catalog.products.find((p) => p.id === chosen[slot])?.name ?? '—'
+                        return choices.length > 1 ? (
+                          <div key={slot} className="mt-2 flex items-center gap-2 text-sm">
+                            <span className="font-semibold">Bebida</span>
+                            <Select
+                              label="Bebida del combo"
+                              size="sm"
+                              value={chosen[slot]}
+                              onChange={(id) => onComboDrink(l.key, slot, id)}
+                              options={choices.map((p) => ({ value: p.id, label: p.name }))}
+                              className="min-w-44"
+                            />
+                          </div>
+                        ) : (
+                          <p key={slot} className="text-sm text-muted">+ {pname}</p>
+                        )
+                      })}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {own && <LineAction onClick={() => onFromCombo(l)}>Sin combo</LineAction>}
+                        <LineAction onClick={() => onRepeat(l)}>Repetir</LineAction>
+                        <LineAction onClick={() => remove(l)} muted>Quitar</LineAction>
+                      </div>
+                    </li>
+                  )
+                }
+                const preset = l.presetId ? catalog.presets.find((p) => p.id === l.presetId) : null
+                return (
+                  <li key={l.key} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <p className="font-semibold">
+                        {preset?.name ?? 'Sánguche armado'}
+                        {preset && isModified(preset.optionIds, l.optionIds) && <span className="font-normal text-muted"> (modificado)</span>}
+                      </p>
+                      <span className="shrink-0 font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
+                    </div>
+                    <p className="mt-0.5 text-sm leading-snug text-muted">
+                      {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <LineAction onClick={() => onEdit(l)}>Editar</LineAction>
+                      <LineAction onClick={() => onRepeat(l)}>Repetir</LineAction>
+                      <LineAction onClick={() => remove(l)} muted>Quitar</LineAction>
+                    </div>
+                    <ComboOffer catalog={catalog} line={l} onAccept={(c) => onToCombo(l, c)} />
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          {removed && (
+            <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
+              <span className="min-w-0 truncate">Sacaste {removed.label}</span>
+              <button onClick={undo} className="shrink-0 font-bold text-[var(--accent)]">Deshacer</button>
+            </div>
+          )}
+
+          <button
+            onClick={onBack}
+            className="mt-3 w-full rounded-2xl border-2 border-dashed border-line py-3 text-sm font-bold text-muted"
+          >
+            + Agregar otro sánguche
+          </button>
+        </>
       )}
 
       {timing && <TimingFields t={timing} />}
@@ -871,5 +975,52 @@ function SandwichArt({ className = '' }: { className?: string }) {
       <rect x="12" y="82" width="136" height="11" rx="5" fill="#9b4318" />
       <path d="M14 94h132c0 10-8 16-20 16H34c-12 0-20-6-20-16z" fill="#f6d29c" />
     </svg>
+  )
+}
+
+/**
+ * Promo en "Tu pedido": si el sánguche vale lo mismo que el de un combo
+ * ($6.500 → Clásico + bebida, $8.000 → Premium + bebida), se ofrece sumarle la bebida a precio de combo.
+ */
+function ComboOffer({ catalog, line, onAccept }: {
+  catalog: Catalog
+  line: Extract<CartLine, { type: 'sandwich' }>
+  onAccept: (c: Combo) => void
+}) {
+  const combo = comboForSandwich(catalog, line.optionIds)
+  if (!combo) return null
+  const sandwich = sandwichPrice(catalog, line.optionIds)
+  // "una bebida" si se puede elegir; si no, el nombre del acompañamiento.
+  const extras = combo.productIds
+    .map((id) => (comboChoices(catalog, id).filter((p) => p.available).length > 1 ? 'una bebida' : catalog.products.find((p) => p.id === id)?.name))
+    .filter(Boolean)
+    .join(' + ')
+  const plus = combo.price - sandwich
+  const saved = comboExtrasPrice(catalog, combo) - plus
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-xl bg-[var(--accent)]/15 px-3 py-2.5 ring-1 ring-[var(--accent)]/40">
+      <div className="min-w-0 flex-1 text-sm leading-snug">
+        <p className="font-bold">Hacelo {combo.name}</p>
+        <p className="text-muted">
+          Sumale {extras} por <span className="whitespace-nowrap font-semibold text-ink tabular-nums">{formatPrice(plus)}</span> más
+          {saved > 0 && <> · ahorrás <span className="whitespace-nowrap tabular-nums">{formatPrice(saved)}</span></>}
+        </p>
+      </div>
+      <button onClick={() => onAccept(combo)} className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--on-accent)]">
+        Sumar
+      </button>
+    </div>
+  )
+}
+
+/** Botón de acción de una línea del pedido (Editar, Repetir, Quitar…). */
+function LineAction({ onClick, muted = false, children }: { onClick: () => void; muted?: boolean; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ring-line ${muted ? 'text-muted' : 'text-ink'}`}
+    >
+      {children}
+    </button>
   )
 }

@@ -40,9 +40,32 @@ Hay un **hook de git** (husky) que corre `npm run check` antes de cada `git comm
 | `/grupo/:id` | Cliente | Pedido de grupo: cada uno suma lo suyo y se paga todo junto |
 | `/llamador` | Tele del local | "Preparando" y "Retirá tu pedido" |
 | `/login` | Dueño y empleados | Ingreso |
-| `/admin` | Dueño | Ingredientes y precios, **Equipo**, Opiniones, Local (nombre, dirección, horarios), QR y llamador |
-| `/caja` | Cajero | Por cobrar, en cocina (con quién lo arma), listos, pedidos y datos (CSV) |
+| `/admin` | Dueño (pide **PIN del panel**) | Ingredientes y precios, **Equipo**, Opiniones, Local (horarios, anticipación, redes, **PIN**, vaciar para entregar), QR y llamador |
+| `/caja` | Cajero (pide **PIN de la caja**) | Por cobrar, en cocina (con quién lo arma), listos, pedidos y datos (CSV) |
 | `/cocina` | Cocina | Tablet compartida: “¿Quién está cocinando?” → cada uno ve su casilla (`/cocina/<id>`), con “Listo”, “Pasar” y “Cambiar de persona”. `/cocina/todas`: todas las casillas |
+
+## Primer uso
+
+| Qué | Dato |
+|---|---|
+| Cuenta de prueba | **admin@laesquina.local** / **admin123** |
+| PIN del panel y de la caja (modo prueba) | **1234** |
+
+1. **Modo prueba.** Si la base no tiene ninguna cuenta (base nueva, o después de *Vaciar para entregar*), se crea sola la cuenta de prueba. Con ella se recorre todo (panel, caja y cocina), pero:
+   - el local figura **cerrado** y no toma pedidos (ni para ahora ni para más tarde),
+   - **no hay QR**,
+   - cualquier cambio (guardar, cobrar, abrir el local…) abre **"Creá tu cuenta"**.
+2. **Crear la cuenta.** Se eligen el correo, la contraseña (mínimo 10 caracteres) y **los dos PIN** (4 números): uno para el **panel** y otro para la **caja**. Al crearla se cierra la sesión, se vuelve al login con el correo puesto y desde ahí el local se puede abrir. El 1234 deja de servir.
+3. **PIN.** El panel (`/admin`) y la caja (`/caja`) piden su PIN para entrar; la cocina no. En **Panel → Local → PIN del panel y la caja** se elige cuándo se vuelve a pedir en cada dispositivo:
+   - **Cada vez que abre el local** (por defecto): con horario automático, a la hora de apertura; a mano, cuando se toca "Abrir".
+   - **Cada cierto tiempo**: 15 o 30 minutos, 1, 2, 4 u 8 horas.
+   - **Todos los días a una hora** (por ejemplo, 09:00).
+   - **Nunca**: solo la primera vez en ese dispositivo.
+
+   Ahí mismo se cambian los PIN. Cuando cambian, todos los dispositivos los vuelven a pedir.
+4. **Vaciar para entregar** (Panel → Local): borra pedidos, opiniones y todas las cuentas, vuelve a la cuenta de prueba y los PIN vuelven a 1234. Opcional: también el equipo y el menú.
+
+Nombre, dirección, logo y color del local son fijos (La Esquina · Av. Belgrano 1500 · #e8b04b): el panel no los cambia.
 
 ## Estructura
 
