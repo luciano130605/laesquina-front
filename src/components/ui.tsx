@@ -12,6 +12,7 @@ import {
   Timer02Icon, PackageIcon, ViewIcon, ViewOffSlashIcon, Tablet01Icon, FullScreenIcon, InstagramIcon, UserGroupIcon,
   PinIcon,
   GoogleMapsIcon,
+  RepeatIcon,
 } from '@hugeicons/core-free-icons'
 
 export const inputClass =
@@ -204,6 +205,7 @@ const ICONS = {
   done: CheckmarkCircle02Icon,
   delivered: DeliveryBox01Icon,
   refresh: RefreshIcon,
+  repeat: RepeatIcon,
   settings: Settings02Icon,
   promo: DiscountTag01Icon,
   timer: Timer02Icon,
