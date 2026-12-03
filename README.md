@@ -35,12 +35,14 @@ Hay un **hook de git** (husky) que corre `npm run check` antes de cada `git comm
 
 | Ruta | Quién | Qué hace |
 |---|---|---|
-| `/` | Cliente (lo abre el QR) | Nombre → combos, "de la casa" o armado paso a paso → confirmar |
+| `/` | Cliente (el QR abre `/?qr=1`) | Nombre → combos, "de la casa" o armado paso a paso → confirmar. Sin el QR (a distancia): solo con cuenta y pagando con Mercado Pago |
+| `/entrar` · `/cuenta` | Cliente | Entrar con el mail (código, sin contraseña) · Mi cuenta: sellos, clásico gratis, promos, avisos, borrar la cuenta |
+| `/volve/:token` | Cliente | "¿Por qué dejaste de venir?" (lo abre el aviso o el mail) |
 | `/pedido/:id` | Cliente | Comprobante en vivo: pagar con Mercado Pago o en caja → pagado → ¡listo! → calificar |
 | `/grupo/:id` | Cliente | Pedido de grupo: cada uno suma lo suyo y se paga todo junto |
 | `/llamador` | Tele del local | "Preparando" y "Retirá tu pedido" |
 | `/login` | Dueño y empleados | Ingreso |
-| `/admin` | Dueño (pide **PIN del panel**) | Ingredientes y precios, **Equipo**, Opiniones, Local (horarios, anticipación, redes, **PIN**, vaciar para entregar), QR y llamador |
+| `/admin` | Dueño (pide **PIN del panel**) | Ingredientes y precios, **Equipo**, **Clientes** (sellos, promos, "¿por qué no vienen?"), Opiniones, Local (horarios, anticipación, redes, **PIN**, vaciar para entregar), QR y llamador |
 | `/caja` | Cajero (pide **PIN de la caja**) | Por cobrar, en cocina (con quién lo arma), listos, pedidos y datos (CSV) |
 | `/cocina` | Cocina | Tablet compartida: “¿Quién está cocinando?” → cada uno ve su casilla (`/cocina/<id>`), con “Listo”, “Pasar” y “Cambiar de persona”. `/cocina/todas`: todas las casillas |
 

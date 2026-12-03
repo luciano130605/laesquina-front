@@ -10,6 +10,9 @@ import RateCard from './RateCard'
 import { Icon } from './ui'
 import Brand from './Brand'
 import Collapse from './Collapse'
+import CuentaCard from './CuentaCard'
+import { store } from '../lib/store'
+import { Discounts } from './OrderLines'
 
 /** Cuando el cliente ya recibió su pedido: cierre lindo, calificación, redes y el comprobante. */
 export default function BuenProvecho({ order, onRated }: { order: PublicOrder; onRated: (o: PublicOrder) => void }) {
@@ -54,6 +57,10 @@ export default function BuenProvecho({ order, onRated }: { order: PublicOrder; o
 
         <div className="mt-8 animate-rise" style={rise(0.8)}>
           <RateCard order={order} onRated={onRated} />
+        </div>
+
+        <div className="mt-3 animate-rise" style={rise(0.85)}>
+          <CuentaCard order={order} onLinked={() => store.getOrder(order.id).then((o) => o && onRated(o)).catch(() => {})} />
         </div>
 
         {(shop.instagram || shop.googleReviewUrl) && (
@@ -120,6 +127,7 @@ export default function BuenProvecho({ order, onRated }: { order: PublicOrder; o
                 </div>
                 <hr className="my-3.5 border-t-2 border-dashed border-line" />
                 <OrderLines lines={order.lines} />
+                <Discounts order={order} />
                 {order.note && (
                   <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm"><span className="font-semibold">Aclaración:</span> {order.note}</p>
                 )}

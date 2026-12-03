@@ -12,14 +12,16 @@ import LocalTab from '../components/LocalTab'
 import QrTab from '../components/QrTab'
 import OpinionesTab from '../components/OpinionesTab'
 import EquipoTab from '../components/EquipoTab'
+import ClientesTab from '../components/ClientesTab'
 import TvSettingsPanel from '../components/TvSettingsPanel'
 import SettingsButton from '../components/SettingsButton'
 import Brand from '../components/Brand'
 
-type Tab = 'armado' | 'equipo' | 'opiniones' | 'local' | 'qr'
+type Tab = 'armado' | 'equipo' | 'clientes' | 'opiniones' | 'local' | 'qr'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'armado', label: 'Ingredientes y precios' },
   { id: 'equipo', label: 'Equipo' },
+  { id: 'clientes', label: 'Clientes' },
   { id: 'opiniones', label: 'Opiniones' },
   { id: 'local', label: 'Local' },
   { id: 'qr', label: 'QR y llamador' },
@@ -153,6 +155,7 @@ export default function Admin() {
       <main className="mx-auto max-w-3xl px-5 py-8">
         {tab === 'armado' && <ArmadoTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'equipo' && <EquipoTab shop={shop} onShopChange={(patch) => setCatalog((c) => (c ? { ...c, shop: { ...c.shop, ...patch } } : c))} onError={onError} />}
+        {tab === 'clientes' && <ClientesTab onError={onError} demo={!!shop.setupPending} />}
         {tab === 'opiniones' && <OpinionesTab />}
         {tab === 'local' && <LocalTab catalog={catalog} setCatalog={setCatalog} onError={onError} />}
         {tab === 'qr' && (

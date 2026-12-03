@@ -2,6 +2,7 @@ import type {
   Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, Option, Order, OrderStatus, Preset, Product,
   PinArea, PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
 } from './types'
+import type { CustomerMe, CustomerRow, MailLog, Offer, Promo, WinbackAnswer } from '../shared/loyalty'
 
 /**
  * Cliente de la API (laesquina-back). La sesión del panel viaja en una cookie
@@ -95,7 +96,7 @@ export const store = {
 
   // ---------- Pedidos (cliente) ----------
   getSlots: (day?: string) => api<SlotsAnswer>('GET', `/public/slots${day ? `?day=${day}` : ''}`),
-  async createOrder(input: { customerName: string; note: string; lines: CartLine[]; pickupAt?: string | null }) {
+  async createOrder(input: { customerName: string; note: string; lines: CartLine[]; pickupAt?: string | null; remote?: boolean }) {
     return (await api<{ id: string }>('POST', '/public/orders', input)).id
   },
   getOrder: (id: string) => api<PublicOrder | null>('GET', `/public/orders/${enc(id)}`),
@@ -135,6 +136,37 @@ export const store = {
   async updateCook(id: string, patch: Partial<Pick<Cook, 'name' | 'active' | 'position' | 'shifts'>>) { await api('PATCH', `/admin/cooks/${enc(id)}`, patch) },
   async archiveCook(id: string) { await api('DELETE', `/admin/cooks/${enc(id)}`) },
   getStats: (from: string, to: string) => api<Stats>('GET', `/admin/stats?from=${from}&to=${to}`),
+
+  // ---------- Cuenta del cliente ----------
+  getMe: () => api<CustomerMe | null>('GET', '/cliente/me'),
+  /** Promos vigentes (las ve cualquiera; se usan con la cuenta). */
+  getOffers: () => api<Offer[]>('GET', '/public/promos'),
+  /** Manda el código al mail. `test`: en localhost (sin mails) se entra con 1234. */
+  requestCode: (email: string) => api<{ ok: true; test?: boolean }>('POST', '/cliente/code', { email }),
+  verifyCode: (body: { email: string; code: string; name?: string; promos?: boolean; orderId?: string }) =>
+    api<{ created: boolean; me: CustomerMe }>('POST', '/cliente/verify', body),
+  updateMe: (patch: { name?: string; promos?: boolean }) => api<CustomerMe>('PATCH', '/cliente/me', patch),
+  async linkOrder(orderId: string) { await api('POST', `/cliente/orders/${enc(orderId)}/link`) },
+  async saveCustomerPush(subscription: PushSubscriptionJSON) { await api('POST', '/cliente/push', { subscription }) },
+  async removeCustomerPush(endpoint: string) { await api('DELETE', `/cliente/push?endpoint=${enc(endpoint)}`) },
+  async customerLogout() { await api('POST', '/cliente/logout') },
+  async deleteMe() { await api('DELETE', '/cliente/me') },
+  getWinback: (token: string) => api<{ name: string }>('GET', `/public/volve/${enc(token)}`),
+  async answerWinback(token: string, reason: string, comment: string) { await api('POST', `/public/volve/${enc(token)}`, { reason, comment }) },
+
+  // ---------- Clientes (panel) ----------
+  listCustomers: () => api<CustomerRow[]>('GET', '/admin/customers'),
+  async adjustStamps(id: string, action: 'add' | 'remove' | 'redeem') { await api('POST', `/admin/customers/${enc(id)}/stamps`, { action }) },
+  sendWinback: (id: string) => api<{ via: 'push' | 'mail' }>('POST', `/admin/customers/${enc(id)}/winback`),
+  listWinback: () => api<WinbackAnswer[]>('GET', '/admin/winback'),
+  listMails: () => api<MailLog[]>('GET', '/admin/mails'),
+  listPromos: () => api<Promo[]>('GET', '/admin/promos'),
+  createPromo: (p: PromoInput) => api<{ id: string }>('POST', '/admin/promos', p),
+  async updatePromo(id: string, p: PromoInput) { await api('PUT', `/admin/promos/${enc(id)}`, p) },
+  async deletePromo(id: string) { await api('DELETE', `/admin/promos/${enc(id)}`) },
+  sendPromo: (id: string, via: { push: boolean; mail: boolean }) => api<{ count: number }>('POST', `/admin/promos/${enc(id)}/send`, via),
 }
+
+export type PromoInput = { title: string; body: string; percent: number; startsAt: string; endsAt: string | null }
 
 export type Store = typeof store

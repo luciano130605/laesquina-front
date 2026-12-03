@@ -12,9 +12,12 @@ import Llamador from './pages/Llamador'
 import Login from './pages/Login'
 import Pedir from './pages/Pedir'
 import PagoPrueba from './pages/PagoPrueba'
+import Cuenta from './pages/Cuenta'
+import Entrar from './pages/Entrar'
+import Volve from './pages/Volve'
 
 /** Pantallas del cliente: van con los colores de la carta (negro y amarillo). */
-const CLIENT = /^\/($|pedido\/|grupo\/|pago-prueba\/)/
+const CLIENT = /^\/($|pedido\/|grupo\/|pago-prueba\/|cuenta|entrar|volve\/)/
 
 function CartaTheme() {
   const { pathname } = useLocation()
@@ -35,6 +38,10 @@ export default function App() {
         <Route path="/" element={<Pedir />} />
         <Route path="/pedido/:id" element={<Comprobante />} />
         <Route path="/grupo/:id" element={<Grupo />} />
+        {/* Cuenta del cliente (sellos, premio, promos) */}
+        <Route path="/cuenta" element={<Cuenta />} />
+        <Route path="/entrar" element={<Entrar />} />
+        <Route path="/volve/:token" element={<Volve />} />
         {/* Solo en localhost sin credenciales de Mercado Pago */}
         <Route path="/pago-prueba/:id" element={<PagoPrueba />} />
         {/* Tele del local */}

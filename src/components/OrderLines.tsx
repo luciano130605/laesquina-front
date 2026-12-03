@@ -1,4 +1,4 @@
-import type { OrderLine } from '../lib/types'
+import type { Order, OrderLine } from '../lib/types'
 import { formatPrice } from '../lib/format'
 
 export const lineTitle = (l: OrderLine) =>
@@ -22,6 +22,9 @@ export function OrderLines({ lines, showPrices = true }: { lines: OrderLine[]; s
             <p className="font-semibold leading-snug">
               {l.type === 'product' && l.qty > 1 && <span className="tabular-nums">{l.qty} × </span>}
               {lineTitle(l)}
+              {l.type !== 'product' && l.reward && (
+                <span className="ml-1.5 inline-block rounded-full bg-[var(--accent)] px-2 py-0.5 align-middle text-[0.65rem] font-extrabold tracking-wide text-[var(--on-accent)] uppercase">Premio</span>
+              )}
             </p>
             {l.type !== 'product' && <p className="mt-0.5 text-sm leading-snug text-muted">{ingredientsText(l)}</p>}
           </div>
@@ -29,5 +32,22 @@ export function OrderLines({ lines, showPrices = true }: { lines: OrderLine[]; s
         </li>
       ))}
     </ul>
+  )
+}
+
+/** Premio y promos del pedido (si tuvo): "Subtotal", y cada descuento en negativo. */
+export function Discounts({ order }: { order: Pick<Order, 'discounts' | 'subtotal'> }) {
+  if (!order.discounts?.length) return null
+  return (
+    <div className="mt-3 space-y-1 border-t border-dashed border-line pt-3 text-sm">
+      {order.subtotal != null && (
+        <p className="flex justify-between text-muted"><span>Subtotal</span><span className="tabular-nums">{formatPrice(order.subtotal)}</span></p>
+      )}
+      {order.discounts.map((d) => (
+        <p key={d.label} className="flex justify-between font-semibold text-[var(--accent)]">
+          <span>{d.label}</span><span className="tabular-nums">− {formatPrice(d.amount)}</span>
+        </p>
+      ))}
+    </div>
   )
 }

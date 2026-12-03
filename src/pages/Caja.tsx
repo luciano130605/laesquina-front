@@ -32,7 +32,8 @@ export default function Caja() {
     const todayKey = dayKeyAR(now)
     const today = orders.filter((o) => !o.day || o.day === todayKey)
     // Los programados se pagan con Mercado Pago: no van a "Por cobrar".
-    const pending = today.filter((o) => o.status === 'pending' && !o.pickupAt)
+    // Los de a distancia se pagan con Mercado Pago desde el celular: no se cobran en la caja.
+    const pending = today.filter((o) => o.status === 'pending' && !o.pickupAt && !o.remote)
     return {
       toCharge: pending.filter((o) => !isExpired(o, now)),
       expired: pending.filter((o) => isExpired(o, now)),
@@ -128,11 +129,15 @@ export default function Caja() {
                     </div>
                     <ul className="mt-3 space-y-0.5 text-sm text-muted">
                       {o.lines.map((l, i) => (
-                        <li key={i}>{l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''}{lineTitle(l)}</li>
+                        <li key={i}>
+                          {l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''}{lineTitle(l)}
+                          {l.type !== 'product' && l.reward && <span className="ml-1 font-bold text-ink">· premio (gratis)</span>}
+                        </li>
                       ))}
                     </ul>
                     <div className="mt-auto flex items-end justify-between gap-3 pt-4">
                       <p className="font-display text-3xl font-extrabold tabular-nums">{formatPrice(o.total)}</p>
+                      {!!o.discounts?.length && <p className="pb-1 text-right text-xs text-muted">{o.discounts.map((d) => d.label).join(' · ')}</p>}
                     </div>
                     {/* Un toque: cobrado y con qué pagó (sale en "Pedidos y datos"). */}
                     <p className="mt-3 text-xs font-semibold tracking-widest text-muted uppercase">Cobrado con</p>
