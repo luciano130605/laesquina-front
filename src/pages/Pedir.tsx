@@ -653,7 +653,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </p>
       </div>
 
-      <AccountStrip me={me} remote={remote && !group} />
 
       {group && (
         <Link
