@@ -16,7 +16,6 @@ cp .env.example .env     # VITE_API_URL=/api (Vite lo pasa a localhost:3000)
 npm run dev              # http://localhost:5173
 ```
 
-Usuario de prueba (con la base en memoria del back): **admin@laesquina.local / laesquina123**.
 
 ### Probar desde el celular (dev tunnels)
 
