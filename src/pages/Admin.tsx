@@ -50,7 +50,7 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     const session = await store.getSession()
-    if (!session) return nav('/login', { replace: true })
+    if (!session || session.mustChange) return nav('/login', { replace: true })
     setCatalog(await store.getCatalog())
   }, [nav])
 

@@ -22,7 +22,8 @@ export function useStaff() {
 
   useEffect(() => {
     ;(async () => {
-      if (!(await store.getSession())) return toLogin()
+      const session = await store.getSession()
+      if (!session || session.mustChange) return toLogin()
       const [c, team] = await Promise.all([store.getCatalog(), store.listCooks()])
       setShop(c.shop)
       setCooks(team)

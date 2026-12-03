@@ -57,6 +57,7 @@ export const store = {
   // ---------- Sesión ----------
   getSession: () => api<Session | null>('GET', '/auth/me'),
   signIn: (email: string, password: string) => api<Session>('POST', '/auth/login', { email, password }),
+  changeCredentials: (body: { currentPassword: string; email: string; password: string }) => api<Session>('POST', '/auth/credentials', body),
   async signOut() { await api('POST', '/auth/logout') },
 
   // ---------- Local y catálogo ----------
