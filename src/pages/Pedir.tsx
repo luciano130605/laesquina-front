@@ -694,7 +694,11 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         >
           <SandwichArt className="mx-auto w-36" />
           <span className="mt-3 block titulo text-[1.7rem] leading-tight">Armalo a tu gusto</span>
-          {stepNames.length > 0 && <span className="mt-1 block text-sm font-medium opacity-75">{stepNames.map((n) => n[0].toUpperCase() + n.slice(1)).join(' → ')}</span>}
+          {stepNames.length > 0 && (
+            <span className="mt-1 block text-sm font-medium opacity-75">
+              Elegís {stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0]}
+            </span>
+          )}
           <span className="mt-4 block rounded-2xl bg-[var(--on-accent)] py-3.5 text-base font-bold text-[var(--accent)]">
             Empezar · desde {formatPrice(minPrice)}
           </span>
