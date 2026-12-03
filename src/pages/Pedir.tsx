@@ -650,7 +650,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
       {products.length > 0 && (
         <section className="mt-9">
-          <h2 className="rotulo">Bebidas y acompañamientos</h2>
+          <h2 className="rotulo">Bebidas</h2>
           <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
             {products.map((p) => {
               const qty = cart.find((l) => l.type === 'product' && l.productId === p.id)
