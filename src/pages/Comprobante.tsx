@@ -762,7 +762,6 @@ function PorPagar({ order, minsLeft, mpState, error, cancelling, onCancel, onCan
             className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[#009ee3] px-5 py-4 font-bold text-white active:scale-[.99] disabled:opacity-60"
           >
             <span className="whitespace-nowrap">{mpState === 'checking' ? 'Revisando tu pago…' : busy ? 'Abriendo Mercado Pago…' : 'O pagalo ya con Mercado Pago'}</span>
-            <span aria-hidden>›</span>
           </button>
           <p className="mt-1.5 text-center text-xs text-muted">Con Mercado Pago pasa directo a la cocina</p>
         </>
