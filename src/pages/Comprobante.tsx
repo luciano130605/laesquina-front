@@ -204,6 +204,21 @@ export default function Comprobante() {
   // ¡Listo!: todo amarillo con el número gigante.
   if (ready) return <Listo order={order} picking={picking} onPickup={confirmPickup} error={cancelError} />
 
+  // Sin pagar (para ahora): el número grande para decir en la caja; Mercado Pago como alternativa.
+  if (order.status === 'pending' && !expired && !order.pickupAt)
+    return (
+      <PorPagar
+        order={order}
+        minsLeft={minsLeft}
+        mpState={mpReturn}
+        error={cancelError}
+        cancelling={cancelling}
+        onCancel={() => { setCancelling('ask'); setCancelError(null) }}
+        onCancelBack={() => setCancelling(null)}
+        onCancelConfirm={cancel}
+      />
+    )
+
   // Recién pagado: el tilde y el número grande (una vez); después, "Preparando".
   if (order.status === 'paid') {
     const eta = order.pickupAt && isForLater(order, 20, now) ? null : etaMinutes(order, order.kitchen, now)
@@ -709,5 +724,98 @@ function Listo({ order, picking, onPickup, error }: { order: PublicOrder; pickin
         </button>
       </div>
     </div>
+  )
+}
+
+/** Sin pagar: lo que hay que decir en la caja, enorme. Mercado Pago, abajo, como alternativa. */
+function PorPagar({ order, minsLeft, mpState, error, cancelling, onCancel, onCancelBack, onCancelConfirm }: {
+  order: PublicOrder; minsLeft: number; mpState: 'checking' | 'failed' | null; error: string | null
+  cancelling: 'ask' | 'busy' | null; onCancel: () => void; onCancelBack: () => void; onCancelConfirm: (fix: boolean) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [mpError, setMpError] = useState<string | null>(null)
+  const items = order.lines.reduce((n, l) => n + l.qty, 0)
+  const names = order.lines.map((l) => (l.type === 'sandwich' ? l.preset ?? 'Sánguche armado' : l.name)).join(', ')
+
+  async function pay() {
+    setBusy(true)
+    setMpError(null)
+    try {
+      location.href = (await store.startMpCheckout(order.id)).url
+    } catch (e) {
+      setMpError((e as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Pantalla
+      order={order}
+      bottom={order.shop.mercadoPago ? (
+        <>
+          {mpState === 'failed' && <p role="alert" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">El pago no se completó. Probá de nuevo o pagá en la caja.</p>}
+          {mpError && <p role="alert" className="mb-2 text-center text-sm text-red-700">{mpError}</p>}
+          <button
+            onClick={pay}
+            disabled={busy || mpState === 'checking'}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[#009ee3] px-5 py-4 font-bold text-white active:scale-[.99] disabled:opacity-60"
+          >
+            <span className="whitespace-nowrap">{mpState === 'checking' ? 'Revisando tu pago…' : busy ? 'Abriendo Mercado Pago…' : 'O pagalo ya con Mercado Pago'}</span>
+            <span aria-hidden>›</span>
+          </button>
+          <p className="mt-1.5 text-center text-xs text-muted">Con Mercado Pago pasa directo a la cocina</p>
+        </>
+      ) : (
+        <Link to="/" className="block text-center text-sm font-semibold text-muted underline underline-offset-4">Hacer otro pedido</Link>
+      )}
+    >
+      <div className="flex items-center justify-between text-sm text-muted">
+        <button onClick={onCancel} className="font-semibold underline underline-offset-4">Cancelar pedido</button>
+        <span>{order.customerName} · {formatTime(order.createdAt)}</span>
+      </div>
+      {error && <p role="alert" className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-amber-200">{error}</p>}
+      {cancelling !== null && (
+        <div className="mt-3 rounded-2xl bg-card p-4 ring-1 ring-line" role="alertdialog" aria-label="Cancelar pedido">
+          <p className="font-semibold">¿Cancelás el pedido #{order.number}?</p>
+          <p className="mt-0.5 text-sm text-muted">Como todavía no lo pagaste, no se preparó nada.</p>
+          <div className="mt-3 grid gap-2">
+            <button onClick={() => onCancelConfirm(true)} disabled={cancelling === 'busy'} className="rounded-xl bg-[var(--accent)] py-3 text-sm font-bold text-[var(--on-accent)] disabled:opacity-50">
+              Cancelar y corregir el pedido
+            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button onClick={() => onCancelConfirm(false)} disabled={cancelling === 'busy'} className="rounded-xl py-3 text-sm font-semibold text-red-400 ring-1 ring-line disabled:opacity-50">Sí, cancelar</button>
+              <button onClick={onCancelBack} disabled={cancelling === 'busy'} className="rounded-xl py-3 text-sm font-semibold ring-1 ring-line">No, volver</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-1 flex-col justify-center py-8 text-center" role="status" aria-live="polite">
+        <p className="text-lg text-muted">En la caja decí tu número</p>
+        <p className="mt-1 font-display text-[9rem] leading-none font-extrabold tabular-nums text-[var(--accent)]">{order.number}</p>
+        <p className="mt-3 text-xl">
+          y abonás <strong className="font-display text-2xl font-extrabold tabular-nums">{formatPrice(order.total)}</strong>
+        </p>
+        <p className="mt-1.5 text-sm text-muted">Vence en {minsLeft} min si no lo pagás</p>
+      </div>
+
+      <div className="mb-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-baseline gap-2 text-left text-sm">
+          <span className="min-w-0 flex-1 truncate">
+            <strong>{items} {items === 1 ? 'producto' : 'productos'}</strong>
+            <span className="text-muted"> · {names}</span>
+          </span>
+          <span className="shrink-0 text-muted underline underline-offset-4">{open ? 'Ocultar' : 'Ver'}</span>
+        </button>
+        <Collapse open={open} id="detalle-pagar">
+          <div className="pt-3">
+            <OrderLines lines={order.lines} />
+            <Discounts order={order} />
+            {order.note && <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm"><span className="font-semibold">Aclaración:</span> {order.note}</p>}
+          </div>
+        </Collapse>
+      </div>
+    </Pantalla>
   )
 }
