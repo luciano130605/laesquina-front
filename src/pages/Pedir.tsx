@@ -20,6 +20,10 @@ import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey, saveGroupHost } from '../lib/keys'
+import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
+import { bestRewardLine, discountsFor, type CustomerMe, type Discount, type Offer } from '../lib/loyalty'
+import Sellos from '../components/Sellos'
+import { Toggle } from '../components/ui'
 
 type View =
   | { name: 'welcome' }
@@ -77,6 +81,18 @@ export default function Pedir() {
   const storeKey = groupId ? groupCartKey(groupId) : cartKey()
   const [group, setGroup] = useState<GroupOrder | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null | undefined>(undefined)
+  const me = useCustomer()
+  // ?qr=1 → lo abrió escaneando el QR del local. Si no, está pidiendo a distancia
+  // (solo con cuenta y pagando con Mercado Pago).
+  const [remote] = useState(() => {
+    if (params.get('qr')) markQrVisit()
+    return !inShop()
+  })
+  // ?premio=1 (desde Mi cuenta): usar el clásico gratis. Si tiene premio, se usa solo (se puede sacar).
+  const [useReward, setUseReward] = useState(true)
+  // Promos vigentes: sin cuenta se muestran igual, con "entrá para usarla".
+  const [offers, setOffers] = useState<Offer[]>([])
+  useEffect(() => { store.getOffers().then(setOffers).catch(() => {}) }, [])
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
   const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, storeKey, []))
   // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.
@@ -119,6 +135,20 @@ export default function Pedir() {
   usePolling(reloadCatalog, liveMenu ? 120_000 : 20_000, [])
 
   useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
+  // Saca el ?qr=1 de la dirección (así, si comparte el link, no cuenta como "en el local").
+  useEffect(() => {
+    if (!params.get('qr') && !params.get('premio')) return
+    const u = new URL(location.href)
+    u.searchParams.delete('qr')
+    u.searchParams.delete('premio')
+    history.replaceState(history.state, '', u.pathname + u.search)
+  }, [params])
+  // Con cuenta: el nombre es el de la cuenta, sin preguntar.
+  useEffect(() => {
+    if (!me || groupId) return
+    setName((n) => n || me.name)
+    setView((v) => (v.name === 'welcome' ? { name: 'home' } : v))
+  }, [me, groupId])
   useEffect(() => {
     if (groupId) store.getGroup(groupId).then(setGroup).catch(() => {})
   }, [groupId])
@@ -268,8 +298,19 @@ export default function Pedir() {
     setView({ name: 'review' })
   }
 
+  /** El premio va en el sánguche donde más descuenta. */
+  function withReward(lines: CartLine[]): CartLine[] {
+    if (!catalog || !me?.rewards || !useReward || groupId) return lines
+    const best = bestRewardLine(catalog, lines)
+    return lines.map((l) => (l.type !== 'product' && l === best ? { ...l, reward: true } : l))
+  }
+
   async function confirm() {
     setError(null)
+    if (remote && !me && !groupId) {
+      nav('/entrar?volver=/%3Frevisar%3D1')
+      return
+    }
     setSending(true)
     if (groupId) {
       // Pedido de grupo: lo mío se suma al grupo; el organizador envía todo junto.
@@ -290,14 +331,14 @@ export default function Pedir() {
       return setError('Elegí a qué hora lo pasás a buscar.')
     }
     try {
-      const id = await store.createOrder({ customerName: name, note, lines: cart, pickupAt: later ? pickupAt : null })
+      const id = await store.createOrder({ customerName: name, note, lines: withReward(cart), pickupAt: later ? pickupAt : null, remote: remote && !groupId })
       localStorage.setItem(lastOrderKey(), id)
       const saved: SavedCart = { lines: cart, at: new Date().toISOString() }
       localStorage.setItem(lastCartKey(), JSON.stringify(saved))
       setLastCart(saved)
       setCart([])
       // Para más tarde (o si eligió pagar ya): directo a Mercado Pago.
-      if (later || payMp) {
+      if (later || payMp || remote) {
         try {
           const { url } = await store.startMpCheckout(id)
           location.href = url
@@ -334,6 +375,7 @@ export default function Pedir() {
           a11y={a11y}
           onA11y={toggleA11y}
           groupHost={groupId ? group?.hostName ?? '…' : null}
+          remote={remote}
           onStart={(n) => {
             setName(n)
             localStorage.setItem(NAME_KEY, n)
@@ -361,6 +403,9 @@ export default function Pedir() {
           }}
           a11y={a11y}
           onA11y={toggleA11y}
+          me={groupId ? null : me ?? null}
+          offers={groupId ? [] : offers}
+          remote={remote && !groupId}
           group={groupId ? { id: groupId, host: group?.hostName ?? '…' } : null}
           onCreateGroup={createGroup}
           repeat={(() => {
@@ -429,8 +474,19 @@ export default function Pedir() {
           onProductQty={setProductQty}
           onConfirm={confirm}
           inGroup={!!groupId}
+          account={groupId ? null : {
+            me: me ?? null,
+            remote,
+            useReward,
+            setUseReward,
+            discounts: (() => {
+              const lines = withReward(cart)
+              const best = (me?.offers ?? []).filter((o) => o.percent > 0).sort((a, b) => b.percent - a.percent)[0]
+              return discountsFor(catalog, lines, cartTotal(catalog, cart), { reward: lines.some((l) => l.type !== 'product' && l.reward), percent: me ? best?.percent ?? 0 : 0, promoTitle: best?.title })
+            })(),
+          }}
           timing={groupId ? null : {
-            open, canLater, later, pickupAt, payMp, mp: !!shop.mercadoPago,
+            open, canLater, later, pickupAt, payMp, mp: !!shop.mercadoPago, remote,
             setLater: (v) => { setLater(v); if (v) setPayMp(true); setError(null) },
             setPickupAt: (v) => { setPickupAt(v); setError(null) },
             setPayMp,
@@ -458,9 +514,10 @@ export default function Pedir() {
 
 // ---------------------------------------------------------------------------
 
-function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost: _groupHost }: {
+function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost, remote }: {
   catalog: Catalog; name: string; active: PublicOrder | null; onStart: (name: string) => void; a11y: boolean; onA11y: () => void
   groupHost: string | null
+  remote: boolean
 }) {
   const [value, setValue] = useState(name)
   const submit = (e: FormEvent) => {
@@ -502,6 +559,12 @@ function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost: _gro
         >
           Empezar
         </button>
+        {!groupHost && (
+          <p className="mt-4 text-center text-sm text-muted">
+            {remote ? '¿Pedís desde afuera del local? ' : '¿Tenés cuenta? '}
+            <Link to="/entrar?volver=/" className="font-semibold text-ink underline underline-offset-4">Entrá con tu mail</Link>
+          </p>
+        )}
       </div>
     </form>
   )
@@ -526,8 +589,11 @@ function ActiveBanner({ order }: { order: PublicOrder }) {
 
 // ---------------------------------------------------------------------------
 
-function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup }: {
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup, me, offers, remote }: {
   catalog: Catalog
+  me: CustomerMe | null
+  offers: Offer[]
+  remote: boolean
   group: { id: string; host: string } | null
   onCreateGroup: () => void
   a11y: boolean
@@ -586,9 +652,13 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </div>
         <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
         <p className="mt-1 text-cream/65">
-          ¿Qué te armamos hoy? · <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
+          ¿Qué te armamos hoy? · {me
+            ? <Link to="/cuenta" className="underline underline-offset-4">Mi cuenta</Link>
+            : <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>}
         </p>
       </div>
+
+      <AccountStrip me={me} offers={offers} remote={remote && !group} />
 
       {group && (
         <Link
@@ -756,8 +826,10 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 
 // ---------------------------------------------------------------------------
 
-function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onEditCombo, onRemove, onRestore, onRepeat, onToCombo, onComboDrink, onFromCombo, onClear, onProductQty, onConfirm, inGroup, timing }: {
+function Review({ catalog, cart, name, note, error, sending, notice, onName, onNote, onBack, onEdit, onEditCombo, onRemove, onRestore, onRepeat, onToCombo, onComboDrink, onFromCombo, onClear, onProductQty, onConfirm, inGroup, timing, account }: {
   catalog: Catalog
+  /** Cuenta del cliente: premio, promo y si pide a distancia. null en los pedidos de grupo. */
+  account: { me: CustomerMe | null; remote: boolean; useReward: boolean; setUseReward: (v: boolean) => void; discounts: Discount[] } | null
   inGroup: boolean
   timing: Timing | null
   cart: CartLine[]
@@ -820,7 +892,10 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
     if (removed) onRestore(removed.line, removed.index)
     setRemoved(null)
   }
-  const viaMp = !!timing && (timing.later || timing.payMp)
+  const viaMp = !!timing && (timing.later || timing.payMp || !!account?.remote)
+  const off = (account?.discounts ?? []).reduce((s, d) => s + d.amount, 0)
+  const toPay = Math.max(0, total - off)
+  const needsLogin = !!account?.remote && !account.me
   const pickupText = timing?.later && timing.pickupAt ? pickupLong(timing.pickupAt) : null
 
   return (
@@ -848,11 +923,16 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             disabled={sending || cart.length === 0 || !name.trim()}
             className="flex w-full items-center justify-between rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-[var(--on-accent)] transition disabled:opacity-40"
           >
-            <span>{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
-            <span className="tabular-nums">{formatPrice(total)}</span>
+            <span className="whitespace-nowrap">{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : needsLogin ? 'Entrar con mi cuenta' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
+            <span className="whitespace-nowrap tabular-nums">
+              {off > 0 && <span className="mr-2 text-sm font-semibold line-through opacity-60">{formatPrice(total)}</span>}
+              {formatPrice(toPay)}
+            </span>
           </button>
           <p className="mt-2 text-center text-xs text-muted">
             {inGroup ? 'Cuando estén todos, el organizador envía el pedido y paga el total.'
+              : needsLogin ? 'Para pedir desde afuera del local necesitás tu cuenta. Si estás en el local, escaneá el QR.'
+              : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
               : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora con Mercado Pago.')
               : viaMp ? 'Lo pagás ahora y pasa directo a la cocina.' : 'Te damos un número y lo abonás en la caja.'}
           </p>
@@ -976,6 +1056,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
         </>
       )}
 
+      {account && <RewardAndDiscounts account={account} catalog={catalog} cart={cart} />}
+
       {timing && <TimingFields t={timing} />}
 
       <div className="mt-4 grid gap-3">
@@ -1088,5 +1170,82 @@ function LineAction({ onClick, muted = false, children }: { onClick: () => void;
     >
       {children}
     </button>
+  )
+}
+
+/** Arriba del menú: la tarjeta de sellos y las promos (con cuenta), o la invitación (sin cuenta). */
+function OfferCard({ o, locked }: { o: Offer; locked: boolean }) {
+  const inner = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold leading-snug">{o.title}</span>
+        {o.body && <span className="block text-sm text-paper/70">{o.body}</span>}
+        {locked && <span className="mt-1.5 block text-sm font-bold underline underline-offset-4">Entrá con tu cuenta para usarla</span>}
+      </span>
+      {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
+    </>
+  )
+  const cls = 'mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper'
+  return locked ? <Link to="/entrar?volver=/" className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>
+}
+
+function AccountStrip({ me, offers, remote }: { me: CustomerMe | null; offers: Offer[]; remote: boolean }) {
+  if (!me)
+    return (
+      <>
+      {offers.map((o) => <OfferCard key={o.id} o={o} locked />)}
+      <Link to="/entrar?volver=/" className="mt-4 flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{remote ? 'Para pedir desde acá, entrá con tu cuenta' : 'Sumá sellos con tu cuenta'}</span>
+          <span className="text-sm text-muted">{remote ? 'Lo pagás con Mercado Pago y lo retirás en el local.' : 'Con 5 sánguches, el próximo clásico es gratis.'}</span>
+        </span>
+        <span className="shrink-0 text-sm font-bold text-[var(--accent)]">Entrar</span>
+      </Link>
+      </>
+    )
+  return (
+    <>
+      <Link to="/cuenta" className="mt-4 block rounded-2xl bg-card p-4 ring-1 ring-line">
+        <span className="mb-2.5 flex items-baseline justify-between gap-3">
+          <span className="font-semibold">{me.rewards > 0 ? '¡Tenés un clásico gratis!' : 'Tus sellos'}</span>
+          <span className="text-xs text-muted">{me.rewards > 0 ? 'Se descuenta en Tu pedido' : `${me.stamps % 5} de 5`}</span>
+        </span>
+        <Sellos stamps={me.stamps} rewards={me.rewards} compact />
+      </Link>
+      {me.offers.map((o) => <OfferCard key={o.id} o={o} locked={false} />)}
+    </>
+  )
+}
+
+/** En "Tu pedido": usar el premio y ver los descuentos. */
+function RewardAndDiscounts({ account, catalog, cart }: {
+  account: { me: CustomerMe | null; useReward: boolean; setUseReward: (v: boolean) => void; discounts: Discount[] }
+  catalog: Catalog
+  cart: CartLine[]
+}) {
+  const { me, discounts } = account
+  const canReward = !!me?.rewards && !!bestRewardLine(catalog, cart)
+  if (!canReward && !discounts.length) return null
+  return (
+    <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+      {canReward && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block font-semibold">Usar mi clásico gratis</span>
+            <span className="text-xs text-muted">Si el sánguche es más caro, pagás la diferencia.</span>
+          </span>
+          <Toggle checked={account.useReward} onChange={account.setUseReward} label="Usar mi clásico gratis" />
+        </div>
+      )}
+      {discounts.length > 0 && (
+        <div className={`${canReward ? 'mt-3 border-t border-line pt-3' : ''} space-y-1 text-sm`}>
+          {discounts.map((d) => (
+            <p key={d.label} className="flex justify-between gap-3 font-semibold">
+              <span>{d.label}</span><span className="shrink-0 tabular-nums text-[var(--accent)]">− {formatPrice(d.amount)}</span>
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

@@ -4,6 +4,8 @@ import SlotPicker from './SlotPicker'
 /** Cuándo se retira y cómo se paga (lo usan el pedido común y el de grupo). */
 export type Timing = {
   open: boolean; canLater: boolean; later: boolean; pickupAt: string | null; payMp: boolean; mp: boolean
+  /** A distancia (sin escanear el QR): se paga sí o sí con Mercado Pago. */
+  remote?: boolean
   setLater: (v: boolean) => void; setPickupAt: (v: string | null) => void; setPayMp: (v: boolean) => void
 }
 
@@ -32,7 +34,7 @@ export default function TimingFields({ t }: { t: Timing }) {
       {t.mp && (
         <div className="px-4 py-3">
           <Row label="Pago">
-            {t.later ? (
+            {t.later || t.remote ? (
               <span className="text-sm font-semibold">Mercado Pago</span>
             ) : (
               <Segmented

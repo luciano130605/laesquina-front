@@ -8,7 +8,7 @@ import { isExpired } from '../lib/pricing'
 import { formatPrice, formatTime, pickupLong } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { pollMs, useLive } from '../lib/live'
-import { OrderLines } from '../components/OrderLines'
+import { Discounts, OrderLines } from '../components/OrderLines'
 import { A11yToggle, Icon, ShopLogo } from '../components/ui'
 import { useA11y } from '../lib/a11y'
 import BuenProvecho from '../components/BuenProvecho'
@@ -329,6 +329,7 @@ export default function Comprobante() {
           <Collapse open={showDetail} id="detalle">
             <div className="pt-3">
               <OrderLines lines={order.lines} />
+              <Discounts order={order} />
               {order.note && (
                 <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm"><span className="font-semibold">Aclaración:</span> {order.note}</p>
               )}

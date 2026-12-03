@@ -25,16 +25,19 @@ export default function QrTab({ shop }: { shop: Shop }) {
   function toggleLink(v: boolean) { setShowLink(v); localStorage.setItem(LINK_KEY, v ? '1' : '0') }
 
   const url = `${base}/`
+  // El QR lleva ?qr=1: así se sabe que está en el local (paga en la caja o con Mercado Pago).
+  // Quien entra por el link, sin escanear, pide a distancia: con cuenta y pagando con Mercado Pago.
+  const qrUrl = `${base}/?qr=1`
   const unreachable = (() => { try { return isLocal(new URL(base).hostname) } catch { return false } })()
 
   useEffect(() => {
-    QRCode.toDataURL(url, {
+    QRCode.toDataURL(qrUrl, {
       width: 1200,
       margin: 2,
       errorCorrectionLevel: 'M',
       color: { dark: '#1d1a17', light: '#ffffff' },
     }).then(setPng)
-  }, [url])
+  }, [qrUrl])
 
   async function copy() {
     await navigator.clipboard.writeText(url)

@@ -1,4 +1,5 @@
 import { store } from './store'
+import type { PushSubscriptionJSON } from './types'
 
 /**
  * Aviso de "pedido listo" en el celular del cliente.
@@ -56,6 +57,57 @@ async function registration() {
   await navigator.serviceWorker.register('/sw.js')
   return navigator.serviceWorker.ready
 }
+
+/**
+ * Avisos de la cuenta (promos, "¿por qué dejaste de venir?"): suscribe este celular.
+ * Devuelve el estado; si quedó activado, la suscripción ya está guardada en la cuenta.
+ */
+export async function enableAccountPush(save: (sub: PushSubscriptionJSON) => Promise<void>): Promise<NotifyState> {
+  const s = supported()
+  if (s !== 'ok') return s
+  const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+  if (perm !== 'granted') return perm === 'denied' ? 'denied' : 'ask'
+  const reg = await registration()
+  const key = await store.getPushKey()
+  if (!key) return 'unsupported'
+  const applicationServerKey = base64ToBytes(key)
+  let sub = await reg.pushManager.getSubscription()
+  if (sub) {
+    const old = sub.options.applicationServerKey
+    const same = old && new Uint8Array(old).join() === applicationServerKey.join()
+    if (!same) { await sub.unsubscribe().catch(() => {}); sub = null }
+  }
+  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+  await save(sub.toJSON() as PushSubscriptionJSON)
+  return 'on'
+}
+
+/**
+ * Si este celular ya tiene los avisos activados (permiso dado y suscripción hecha), la vuelve a
+ * guardar en la cuenta (por si se borró o es otra cuenta) y devuelve true. No pide nada.
+ */
+export async function syncAccountPush(save: (sub: PushSubscriptionJSON) => Promise<void>): Promise<boolean> {
+  if (supported() !== 'ok' || Notification.permission !== 'granted') return false
+  try {
+    const reg = await navigator.serviceWorker.getRegistration('/sw.js') ?? await registration()
+    let sub = await reg.pushManager.getSubscription()
+    const key = await store.getPushKey()
+    if (!key) return false
+    // Si la clave del servidor cambió, se renueva sola.
+    const applicationServerKey = base64ToBytes(key)
+    const old = sub?.options.applicationServerKey
+    if (sub && !(old && new Uint8Array(old).join() === applicationServerKey.join())) { await sub.unsubscribe().catch(() => {}); sub = null }
+    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+    await save(sub.toJSON() as PushSubscriptionJSON)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** ¿Se puede tener avisos en este celular? En iPhone hace falta agregar la página a inicio. */
+export const pushSupport = supported
+export { isIOS, isStandalone }
 
 /** Suscribe este celular al aviso del pedido. Si hace falta, pide permiso (necesita un toque del usuario). */
 export async function enableNotify(orderId: string): Promise<NotifyState> {
