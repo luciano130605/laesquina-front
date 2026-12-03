@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { store, type PromoInput } from '../lib/store'
+import { useLive } from '../lib/live'
 import type { CustomerRow, MailLog, Promo, WinbackAnswer } from '../lib/loyalty'
 import { STAMPS_FOR_REWARD, WINBACK_DAYS, WINBACK_MIN_ORDERS } from '../lib/loyalty'
 import { useConfirm } from './Confirm'
@@ -29,6 +30,8 @@ export default function ClientesTab({ onError, demo }: { onError: (e: unknown) =
     setCustomers(c); setPromos(p); setAnswers(a); setMails(m)
   }, [])
   useEffect(() => { load().catch(onError) }, [load, onError])
+  // En vivo: clientes nuevos, sellos que se suman al cobrar, respuestas y promos.
+  useLive(() => { load().catch(() => {}) }, ['customers', 'promos'])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 3500)

@@ -93,6 +93,8 @@ export default function Pedir() {
   // Promos vigentes: sin cuenta se muestran igual, con "entrá para usarla".
   const [offers, setOffers] = useState<Offer[]>([])
   useEffect(() => { store.getOffers().then(setOffers).catch(() => {}) }, [])
+  // Si el dueño crea, cambia o borra una promo, aparece o desaparece al instante.
+  useLive(() => { store.getOffers().then(setOffers).catch(() => {}) }, ['promos'])
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
   const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, storeKey, []))
   // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.

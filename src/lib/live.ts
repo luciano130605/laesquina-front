@@ -9,7 +9,8 @@ import { API_URL } from './store'
  * lo suyo a la API. Si se corta, se reconecta sola (con espera creciente) y mientras
  * tanto las pantallas consultan cada pocos segundos.
  */
-export type LiveEvent = 'changed' | 'catalog' | 'team'
+export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta'
+const EVENTS = new Set<string>(['changed', 'catalog', 'team', 'promos', 'customers', 'cuenta'])
 
 /** ws(s)://… de la API. Con `/api` relativo, usa el mismo dominio de la página (sirve por túnel). */
 const WS_URL = API_URL.startsWith('/')
@@ -44,7 +45,7 @@ function connect() {
   sock.onmessage = (e) => {
     try {
       const { type } = JSON.parse(String(e.data)) as { type: string }
-      if (type === 'changed' || type === 'catalog' || type === 'team') listeners.forEach((l) => l(type))
+      if (EVENTS.has(type)) listeners.forEach((l) => l(type as LiveEvent))
     } catch { /* mensaje raro: se ignora */ }
   }
   sock.onclose = () => {
@@ -69,6 +70,38 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && !ws && listeners.size) { retry = 0; connect() }
   })
+}
+
+/**
+ * Reconecta ya (por ejemplo al entrar o salir de la cuenta del cliente: el servidor tiene que
+ * saber de quién es esta pantalla para mandarle los avisos de su cuenta).
+ */
+export function reconnectLive() {
+  clearTimeout(timer)
+  const old = ws
+  ws = null
+  if (old) { old.onclose = null; old.close() }
+  setUp(false)
+  retry = 0
+  connect()
+}
+
+/** Como `useLive`, pero fuera de React (para datos compartidos por varias pantallas). Devuelve cómo dejar de escuchar. */
+export function onLive(events: LiveEvent[], cb: () => void) {
+  const wanted = new Set(events)
+  let debounce: ReturnType<typeof setTimeout> | undefined
+  const listener: Listener = (type) => {
+    if (type !== 'reconnect' && !wanted.has(type)) return
+    clearTimeout(debounce)
+    debounce = setTimeout(cb, 120)
+  }
+  listeners.add(listener)
+  connect()
+  return () => {
+    clearTimeout(debounce)
+    listeners.delete(listener)
+    disconnectIfIdle()
+  }
 }
 
 /**

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { store } from './store'
+import { onLive, reconnectLive } from './live'
 import type { CustomerMe } from './loyalty'
 
 /**
@@ -11,8 +12,21 @@ let loading: Promise<void> | null = null
 const listeners = new Set<(me: CustomerMe | null | undefined) => void>()
 
 export function setCustomer(me: CustomerMe | null) {
+  const loaded = cache !== undefined
+  const before = cache?.id ?? null
   cache = me
   listeners.forEach((l) => l(me))
+  // Entró o salió: el WebSocket se reconecta para que el servidor sepa de quién es esta pantalla.
+  if (loaded && before !== (me?.id ?? null)) reconnectLive()
+}
+
+/**
+ * En vivo: cuando cambian sus sellos o su premio (lo cobraron en la caja, se lo sumaron a mano)
+ * o las promos, la cuenta se recarga sola. Una sola escucha para todas las pantallas.
+ */
+let stopLive: (() => void) | null = null
+function listenLive() {
+  stopLive ??= onLive(['cuenta', 'promos'], () => { void reloadCustomer() })
 }
 
 export function reloadCustomer() {
@@ -25,7 +39,11 @@ export function useCustomer() {
   useEffect(() => {
     listeners.add(setMe)
     if (cache === undefined && !loading) void reloadCustomer()
-    return () => { listeners.delete(setMe) }
+    listenLive()
+    return () => {
+      listeners.delete(setMe)
+      if (!listeners.size) { stopLive?.(); stopLive = null }
+    }
   }, [])
   return me
 }
