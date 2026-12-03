@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import SlotPicker from './SlotPicker'
 
 /** Cuándo se retira y cómo se paga (lo usan el pedido común y el de grupo). */
@@ -7,82 +6,51 @@ export type Timing = {
   setLater: (v: boolean) => void; setPickupAt: (v: string | null) => void; setPayMp: (v: boolean) => void
 }
 
-/** Retiro y pago: dos renglones simples, cada uno con su selector de dos opciones. */
+/** ¿Cuándo lo retirás? y ¿Cómo pagás? */
 export default function TimingFields({ t }: { t: Timing }) {
-  if (!t.canLater && !t.mp) return null
   return (
-    <div className="mt-5 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
+    <div className="mt-5 space-y-5">
       {t.canLater && (
-        <div className="px-4 py-3">
-          <Row label="Retiro">
-            <Segmented
-              label="Cuándo lo retirás"
-              value={t.later ? 'later' : 'now'}
-              onChange={(v) => t.setLater(v === 'later')}
-              options={[
-                { value: 'now', label: 'Ahora', disabled: !t.open },
-                { value: 'later', label: 'Más tarde' },
-              ]}
-            />
-          </Row>
-          {!t.open && !t.later && <p className="mt-1.5 text-xs text-muted">Ahora está cerrado: elegí un horario.</p>}
+        <section>
+          <h2 className="text-sm font-semibold">¿Cuándo lo retirás?</h2>
+          <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cuándo lo retirás">
+            <Choice selected={!t.later} disabled={!t.open} onClick={() => t.setLater(false)} title="Ahora" text={t.open ? 'Lo antes posible' : 'Ahora está cerrado'} />
+            <Choice selected={t.later} onClick={() => t.setLater(true)} title="Más tarde" text="Elegís el horario" />
+          </div>
           {t.later && <div className="mt-3"><SlotPicker value={t.pickupAt} onChange={t.setPickupAt} /></div>}
-        </div>
+        </section>
       )}
       {t.mp && (
-        <div className="px-4 py-3">
-          <Row label="Pago">
-            {t.later ? (
-              <span className="text-sm font-semibold">Mercado Pago</span>
-            ) : (
-              <Segmented
-                label="Cómo pagás"
-                value={t.payMp ? 'mp' : 'caja'}
-                onChange={(v) => t.setPayMp(v === 'mp')}
-                options={[
-                  { value: 'caja', label: 'En la caja' },
-                  { value: 'mp', label: 'Mercado Pago' },
-                ]}
-              />
-            )}
-          </Row>
-        </div>
+        <section>
+          <h2 className="text-sm font-semibold">¿Cómo pagás?</h2>
+          {t.later ? (
+            <p className="mt-1.5 rounded-xl bg-card px-3 py-2.5 text-sm ring-1 ring-line">
+              Los pedidos para más tarde se pagan ahora, con <b>Mercado Pago</b>.
+            </p>
+          ) : (
+            <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cómo pagás">
+              <Choice selected={!t.payMp} onClick={() => t.setPayMp(false)} title="En la caja" text="Efectivo, tarjeta o QR" />
+              <Choice selected={t.payMp} onClick={() => t.setPayMp(true)} title="Mercado Pago" text="Ahora, desde el celu" />
+            </div>
+          )}
+        </section>
       )}
     </div>
   )
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Choice({ selected, disabled, onClick, title, text }: { selected: boolean; disabled?: boolean; onClick: () => void; title: string; text: string }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="font-semibold">{label}</span>
-      {children}
-    </div>
-  )
-}
-
-/** Selector de dos (o más) opciones en una sola pastilla. */
-function Segmented<T extends string>({ label, value, onChange, options }: {
-  label: string
-  value: T
-  onChange: (v: T) => void
-  options: { value: T; label: string; disabled?: boolean }[]
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-full bg-ink/[.06] p-1">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          disabled={o.disabled}
-          onClick={() => onChange(o.value)}
-          className={`rounded-full px-3.5 py-1.5 text-sm font-semibold disabled:opacity-40 ${value === o.value ? 'bg-primary text-on-primary' : 'text-muted'}`}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      disabled={disabled}
+      onClick={onClick}
+      className={`rounded-2xl px-3.5 py-3 text-left ring-1 transition disabled:opacity-40 ${selected ? 'bg-primary text-on-primary ring-primary' : 'bg-card ring-line'}`}
+    >
+      <span className="block font-semibold">{title}</span>
+      <span className={`block text-xs ${selected ? 'text-on-primary/70' : 'text-muted'}`}>{text}</span>
+    </button>
   )
 }
