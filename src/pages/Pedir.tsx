@@ -894,7 +894,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             </button>
             {cart.length > 0 && (
               <button onClick={clear} className="-mr-2 rounded-lg px-2 py-1 text-sm font-semibold text-muted underline underline-offset-4">
-                Vaciar pedido
+                Vaciar
               </button>
             )}
           </div>
@@ -1049,12 +1049,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             </div>
           )}
 
-          <button
-            onClick={onBack}
-            className="mt-3 w-full rounded-2xl border-2 border-dashed border-line py-3 text-sm font-bold text-muted"
-          >
-            + Agregar otro sánguche
-          </button>
+      
         </>
       )}
 
