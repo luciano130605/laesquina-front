@@ -700,7 +700,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
             </span>
           )}
           <span className="mt-4 block rounded-2xl bg-[var(--on-accent)] py-3.5 text-base font-bold text-[var(--accent)]">
-            Empezar · desde {formatPrice(minPrice)}
+            Empezar desde {formatPrice(minPrice)}
           </span>
         </button>
       ) : (
