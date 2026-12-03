@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { OrderStatus, PublicOrder } from '../lib/types'
-import { EXPIRE_MINUTES, isForLater } from '../lib/types'
+import { EXPIRE_MINUTES, isForLater, payMethodLabel } from '../lib/types'
 import { isExpired } from '../lib/pricing'
 import { formatPrice, formatTime, pickupLong } from '../lib/format'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
@@ -37,6 +37,8 @@ export default function Comprobante() {
   const [notifyBusy, setNotifyBusy] = useState(false)
   const autoSubscribed = useRef(false)
   const [a11y, toggleA11y] = useA11y()
+  // La pantalla de "¡Pagado!" se muestra una vez por pedido (en esta pestaña).
+  const [seenPaid, setSeenPaid] = useState(() => paidSeen(id))
 
   async function askNotify() {
     setNotifyBusy(true)
@@ -199,6 +201,20 @@ export default function Comprobante() {
   // Ya lo recibió: pantalla de cierre.
   if (order.status === 'delivered') return <BuenProvecho order={order} onRated={(o) => setOrder({ ...order, ...o })} />
 
+  // ¡Listo!: todo amarillo con el número gigante.
+  if (ready) return <Listo order={order} picking={picking} onPickup={confirmPickup} error={cancelError} />
+
+  // Recién pagado: el tilde y el número grande (una vez); después, "Preparando".
+  if (order.status === 'paid') {
+    const eta = order.pickupAt && isForLater(order, 20, now) ? null : etaMinutes(order, order.kitchen, now)
+    const notifyCard = (
+      <NotifyCard state={notify} busy={notifyBusy} onYes={askNotify} onNo={() => { dismissNotify(order.id); setNotify('dismissed') }} />
+    )
+    if (!seenPaid)
+      return <Pagado order={order} notify={notifyCard} onContinue={() => { markPaidSeen(order.id); setSeenPaid(true) }} />
+    return <Preparando order={order} eta={eta} now={now} notify={notifyCard} notifyOn={notify === 'on'} />
+  }
+
   return (
     <div
       style={accentVars(order.shop.accent)}
@@ -290,7 +306,7 @@ export default function Comprobante() {
           </ol>
         )}
 
-        {!expired && (order.status === 'pending' || order.status === 'paid') && (
+        {!expired && order.status === 'pending' && (
           <NotifyCard
             state={notify}
             busy={notifyBusy}
@@ -551,6 +567,147 @@ function PayWithMp({ orderId, total, state }: { orderId: string; total: number; 
       </button>
       {error && <p role="alert" className="mt-2 text-center text-sm text-red-700">{error}</p>}
       <p className="mt-1.5 text-center text-xs text-muted">Cuando se apruebe, tu pedido pasa directo a la cocina.</p>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Pagado → Preparando → ¡Listo!
+
+const PAID_KEY = (id: string) => `laesquina:pagado-visto:${id}`
+function paidSeen(id: string) {
+  try { return sessionStorage.getItem(PAID_KEY(id)) === '1' } catch { return false }
+}
+function markPaidSeen(id: string) {
+  try { sessionStorage.setItem(PAID_KEY(id), '1') } catch { /* sin espacio */ }
+}
+
+/** Pantalla del cliente (fondo de la carta, contenido centrado y botón abajo). */
+function Pantalla({ order, children, bottom, className = '' }: { order: PublicOrder; children: ReactNode; bottom: ReactNode; className?: string }) {
+  return (
+    <div style={accentVars(order.shop.accent)} className={`flex min-h-dvh flex-col bg-paper ${className}`}>
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-4">{children}</div>
+      <div className="sticky bottom-0 border-t border-line bg-paper">
+        <div className="mx-auto w-full max-w-md px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">{bottom}</div>
+      </div>
+    </div>
+  )
+}
+
+function Pagado({ order, notify, onContinue }: { order: PublicOrder; notify: ReactNode; onContinue: () => void }) {
+  const later = order.pickupAt ? pickupLong(order.pickupAt) : null
+  return (
+    <Pantalla
+      order={order}
+      bottom={<button onClick={onContinue} className="w-full rounded-2xl bg-[var(--accent)] py-4 text-lg font-bold text-[var(--on-accent)] active:scale-[.99]">Seguir mi pedido</button>}
+    >
+      <div className="flex flex-1 flex-col justify-center py-6 text-center" role="status" aria-live="polite">
+        <span className="mx-auto grid size-24 place-items-center rounded-full bg-emerald-600 text-5xl font-black text-white animate-pop">✓</span>
+        <p className="mt-6 titulo text-[2rem]">Pagado</p>
+        <p className="mt-1 text-muted">{later ? `Lo retirás ${later}` : 'Ya está en la cocina'}</p>
+        <p className="mt-6 font-display text-[7rem] leading-none font-extrabold tabular-nums text-[var(--accent)]">{order.number}</p>
+        <p className="mt-1 text-sm text-muted">Tu número · {order.customerName}</p>
+        <div className="text-left">{notify}</div>
+      </div>
+    </Pantalla>
+  )
+}
+
+function Preparando({ order, eta, now, notify, notifyOn }: { order: PublicOrder; eta: number | null; now: number; notify: ReactNode; notifyOn: boolean }) {
+  const [open, setOpen] = useState(false)
+  const later = order.pickupAt && eta === null ? pickupLong(order.pickupAt) : null
+  // Avance aproximado: lo que pasó desde que se pagó contra lo que falta.
+  const since = order.paidAt ? Math.max(0, now - Date.parse(order.paidAt)) : 0
+  const pct = eta === null ? 0.5 : Math.min(0.92, Math.max(0.12, since / (since + Math.max(1, eta) * 60_000)))
+  const items = order.lines.reduce((n, l) => n + l.qty, 0)
+  return (
+    <Pantalla
+      order={order}
+      bottom={
+        <>
+          <button onClick={() => setOpen(!open)} aria-expanded={open} className="w-full rounded-2xl py-3.5 font-bold ring-1 ring-line">
+            {open ? 'Ocultar comprobante' : 'Ver comprobante'}
+          </button>
+          <Link to="/" className="mt-2 block text-center text-sm font-semibold text-muted underline underline-offset-4">Hacer otro pedido</Link>
+        </>
+      }
+    >
+      <div className="flex items-center justify-between text-sm text-muted">
+        <span>Pedido #{order.number}</span>
+        <span>{order.customerName}</span>
+      </div>
+      <h1 className="mt-6 titulo text-[2.1rem]" role="status" aria-live="polite">{later ? 'Pagado' : 'Preparando'}</h1>
+      <p className="mt-1 text-muted">
+        {later ? `Lo tenemos listo ${later}.` : eta !== null ? <>Listo en <strong className="text-ink tabular-nums">~{Math.max(1, eta)} min</strong></> : 'Ya lo están armando.'}
+      </p>
+      <div className="mt-5 h-2.5 overflow-hidden rounded-full bg-ink/[.08]" aria-hidden>
+        <div className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-700" style={{ width: `${Math.round(pct * 100)}%` }} />
+      </div>
+      <div className="mt-2 flex justify-between text-xs font-semibold">
+        <span className="text-[var(--accent)]">Pagado</span>
+        <span className="text-[var(--accent)]">{later ? 'Programado' : 'Preparando'}</span>
+        <span className="text-muted">Listo</span>
+      </div>
+
+      <div className="mt-6 rounded-2xl bg-card p-4 ring-1 ring-line">
+        <p className="font-semibold">Te avisamos acá y en la tele del local</p>
+        <p className="mt-0.5 text-sm text-muted">
+          {notifyOn ? 'Te llega un aviso al celular cuando esté, aunque lo bloquees.' : 'Dejá esta pantalla abierta: suena y vibra cuando esté.'}
+        </p>
+      </div>
+      {!notifyOn && notify}
+
+      <div className="mt-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+        {open ? (
+          <>
+            <OrderLines lines={order.lines} />
+            <Discounts order={order} />
+            {order.note && <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm"><span className="font-semibold">Aclaración:</span> {order.note}</p>}
+          </>
+        ) : (
+          <ul className="space-y-1.5 text-sm">
+            {order.lines.map((l, i) => (
+              <li key={i} className="flex justify-between gap-3">
+                <span className="min-w-0 truncate">{l.type === 'product' ? l.name : l.type === 'combo' ? l.name : l.preset ?? 'Sánguche armado'}</span>
+                <span className="shrink-0 text-muted">x{l.qty}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-3 flex items-center justify-between border-t border-line pt-3 text-sm">
+          <span className="text-muted">{items} {items === 1 ? 'producto' : 'productos'} · {payMethodLabel(order) || 'Pagado'}</span>
+          <span className="font-display text-lg font-extrabold tabular-nums">{formatPrice(order.total)}</span>
+        </div>
+      </div>
+    </Pantalla>
+  )
+}
+
+function Listo({ order, picking, onPickup, error }: { order: PublicOrder; picking: boolean; onPickup: () => void; error: string | null }) {
+  const stamps = order.linked ? order.stamps ?? 0 : 0
+  return (
+    <div style={accentVars(order.shop.accent)} className="sobre-amarillo flex min-h-dvh flex-col bg-[var(--accent)] text-[var(--on-accent)]">
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-6 py-8 text-center" role="status" aria-live="assertive">
+        <p className="font-display text-xs font-extrabold tracking-[0.25em] uppercase">Listo para retirar</p>
+        <p className="mt-2 font-display text-[9rem] leading-none font-extrabold tabular-nums animate-pop">{order.number}</p>
+        <p className="mt-3 font-display text-2xl font-extrabold">{order.customerName}, ¡ya está!</p>
+        <p className="mt-1 text-lg opacity-80">Retiralo en el mostrador</p>
+        {stamps > 0 && (
+          <p className="mx-auto mt-8 rounded-2xl bg-black/10 px-4 py-3 text-sm">
+            <strong>+{stamps} {stamps === 1 ? 'sello' : 'sellos'}</strong> en tu tarjeta
+          </p>
+        )}
+        {error && <p role="alert" className="mt-4 rounded-xl bg-white/70 px-3 py-2 text-sm font-medium">{error}</p>}
+      </div>
+      <div className="mx-auto w-full max-w-md px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+        <button
+          onClick={onPickup}
+          disabled={picking}
+          className="w-full rounded-2xl bg-[var(--on-accent)] py-4 text-lg font-bold text-[var(--accent)] active:scale-[.99] disabled:opacity-60"
+        >
+          {picking ? 'Un segundo…' : 'Ya lo retiré'}
+        </button>
+      </div>
     </div>
   )
 }

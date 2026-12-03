@@ -4,7 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
 import {
-  cartTotal, comboChoices, comboContents, comboOffer, comboSandwichPrice, comboExtrasPrice, comboForSandwich, comboProductIds, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
+  cartTotal, comboChoices, comboContents, comboOffer, comboSandwichPrice, comboForSandwich, comboProductIds, comboProblem, comboRegularPrice, isExpired, isModified, lineTotal,
   sandwichPrice, validateSandwich,
 } from '../lib/pricing'
 import { formatPrice, pickupLong } from '../lib/format'
@@ -688,14 +688,13 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {canBuild ? (
         <button
           onClick={() => onBuild(null)}
-          className="relative mt-5 w-full overflow-hidden rounded-3xl bg-[var(--accent)] p-6 text-left text-[var(--on-accent)] active:scale-[.99]"
+          className="relative mt-5 flex w-full items-center gap-4 overflow-hidden rounded-3xl bg-[var(--accent)] py-4 pr-4 pl-5 text-left text-[var(--on-accent)] active:scale-[.99]"
         >
-          <SandwichArt className="absolute -right-6 -bottom-5 w-40 opacity-95 [html.a11y_&]:-right-12 [html.a11y_&]:w-36" />
-          <p className="font-display text-[1.75rem] font-extrabold leading-tight">Armalo<br />a tu gusto</p>
-          <p className="mt-2 max-w-[62%] text-sm font-medium opacity-80">
-            Paso a paso: {stepsText}
-          </p>
-          <p className="relative mt-5 inline-block rounded-full bg-[color-mix(in_oklab,var(--accent),black_18%)] px-3 py-1 text-sm font-semibold">Desde {formatPrice(minPrice)}</p>
+          <span className="min-w-0 flex-1">
+            <span className="block font-display text-[1.4rem] font-extrabold leading-tight">Armalo a tu gusto</span>
+            <span className="mt-0.5 block text-sm font-medium opacity-80">{stepsText ? `Elegís ${stepsText}` : 'Paso a paso'} · desde {formatPrice(minPrice)}</span>
+          </span>
+          <SandwichArt className="w-20 shrink-0" />
         </button>
       ) : (
         <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
@@ -704,7 +703,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       )}
 
       {combos.length > 0 && (
-        <section className="mt-9">
+        <section className="mt-7">
           <h2 className="rotulo">Combos</h2>
           <ul className="mt-3 space-y-3">
             {combos.map((c) => {
@@ -712,23 +711,17 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
               const regular = comboRegularPrice(catalog, c)
               const saving = regular - c.price
               return (
-                <li key={c.id} className="rounded-2xl bg-card p-4 ring-1 ring-line">
-                  <div className="flex items-start justify-between gap-3">
+                <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <div className="min-w-0 flex-1">
                     <h3 className="font-display text-lg font-bold leading-tight">{c.name}</h3>
-                    <span className="shrink-0 text-right">
+                    <p className="mt-0.5 text-sm leading-snug text-muted">{comboOffer(catalog, c).join(' + ')}</p>
+                    <p className="mt-2 flex items-center gap-2">
                       <span className="pastilla text-sm">{formatPrice(c.price)}</span>
-                      {saving > 0 && <span className="mt-1 block text-xs tabular-nums text-muted line-through">{formatPrice(regular)}</span>}
-                    </span>
+                      {saving > 0 && <span className="text-xs tabular-nums text-muted line-through">{formatPrice(regular)}</span>}
+                    </p>
+                    {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
                   </div>
-                  <p className="mt-1 text-[15px] leading-snug text-muted">{comboOffer(catalog, c).join(' + ')}</p>
-                  {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
-                  <button
-                    onClick={() => { onAddCombo(c); setAdded(c.id) }}
-                    disabled={!!problem}
-                    className="mt-3 w-full rounded-xl bg-primary py-2.5 text-sm font-semibold text-on-primary transition disabled:opacity-30"
-                  >
-                    {added === c.id ? '¡Agregado!' : 'Agregar combo'}
-                  </button>
+                  <AddButton added={added === c.id} disabled={!!problem} label={`Agregar ${c.name}`} onClick={() => { onAddCombo(c); setAdded(c.id) }} />
                 </li>
               )
             })}
@@ -737,36 +730,28 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       )}
 
       {presets.length > 0 && (
-        <section className="mt-9">
+        <section className="mt-7">
           <h2 className="rotulo">De la casa</h2>
           <ul className="mt-3 space-y-3">
             {presets.map((p) => {
               const missing = p.optionIds.map((id) => optionById.get(id)).filter((o) => !o || !o.available)
               const canAdd = missing.length === 0 && !validateSandwich(catalog.groups, catalog.options, p.optionIds)
               return (
-                <li key={p.id} className="rounded-2xl bg-card p-4 ring-1 ring-line">
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-display text-lg font-bold">{p.name}</h3>
-                    <span className="pastilla shrink-0 text-sm">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
-                  </div>
-                  <p className="mt-1 text-[15px] leading-snug text-muted">{p.description}</p>
-                  {!canAdd && missing.length > 0 && (
-                    <p className="mt-2 text-sm font-medium text-amber-700">
-                      Hoy no hay {missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.
+                <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-display text-lg font-bold leading-tight">{p.name}</h3>
+                    <p className="mt-0.5 text-sm leading-snug text-muted">{p.description}</p>
+                    {!canAdd && missing.length > 0 && (
+                      <p className="mt-2 text-sm font-medium text-amber-700">
+                        Hoy no hay {missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.
+                      </p>
+                    )}
+                    <p className="mt-2 flex items-center gap-3">
+                      <span className="pastilla text-sm">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
+                      <button onClick={() => onBuild(p)} className="text-sm font-semibold text-muted underline underline-offset-4">Modificar</button>
                     </p>
-                  )}
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      onClick={() => { onAddPreset(p); setAdded(p.id) }}
-                      disabled={!canAdd}
-                      className="flex-1 rounded-xl bg-primary py-2.5 text-sm font-semibold text-on-primary transition disabled:opacity-30"
-                    >
-                      {added === p.id ? '¡Agregado!' : 'Agregar'}
-                    </button>
-                    <button onClick={() => onBuild(p)} className="flex-1 rounded-xl py-2.5 text-sm font-semibold ring-1 ring-line">
-                      Modificar
-                    </button>
                   </div>
+                  <AddButton added={added === p.id} disabled={!canAdd} label={`Agregar ${p.name}`} onClick={() => { onAddPreset(p); setAdded(p.id) }} />
                 </li>
               )
             })}
@@ -775,7 +760,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       )}
 
       {products.length > 0 && (
-        <section className="mt-9">
+        <section className="mt-7">
           <h2 className="rotulo">Bebidas</h2>
           <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
             {products.map((p) => {
@@ -889,6 +874,9 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   const off = (account?.discounts ?? []).reduce((s, d) => s + d.amount, 0)
   const toPay = Math.max(0, total - off)
   const needsLogin = !!account?.remote && !account.me
+  // Sellos que suma: cada sánguche (un combo, uno), menos el que usa el premio.
+  const usesReward = !!account?.me?.rewards && account.useReward && !!bestRewardLine(catalog, cart)
+  const stamps = cart.filter((l) => l.type !== 'product').length - (usesReward ? 1 : 0)
   const pickupText = timing?.later && timing.pickupAt ? pickupLong(timing.pickupAt) : null
 
   return (
@@ -914,13 +902,12 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
           <button
             onClick={onConfirm}
             disabled={sending || cart.length === 0 || !name.trim()}
-            className="flex w-full items-center justify-between rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-[var(--on-accent)] transition disabled:opacity-40"
+            className={`flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-4 font-bold transition disabled:opacity-40 ${
+              viaMp && !inGroup && !needsLogin ? 'bg-[#009ee3] text-white' : 'bg-[var(--accent)] text-[var(--on-accent)]'
+            }`}
           >
             <span className="whitespace-nowrap">{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : needsLogin ? 'Entrar con mi cuenta' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
-            <span className="whitespace-nowrap tabular-nums">
-              {off > 0 && <span className="mr-2 text-sm font-semibold line-through opacity-60">{formatPrice(total)}</span>}
-              {formatPrice(toPay)}
-            </span>
+            <span className="whitespace-nowrap tabular-nums">{formatPrice(toPay)}</span>
           </button>
           <p className="mt-2 text-center text-xs text-muted">
             {inGroup ? 'Cuando estén todos, el organizador envía el pedido y paga el total.'
@@ -928,6 +915,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
               : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora con Mercado Pago.')
               : viaMp ? 'Lo pagás ahora y pasa directo a la cocina.' : 'Te damos un número y lo abonás en la caja.'}
+            {!inGroup && account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
           </p>
         </>
       }
@@ -949,18 +937,19 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
       ) : (
         <>
           {items.length > 0 && (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {items.map((l) => {
                 if (l.type === 'product') {
                   const p = catalog.products.find((p) => p.id === l.productId)
                   if (!p) return null
                   return (
-                    <li key={l.key} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
+                    <li key={l.key} className="flex items-center gap-3 py-3.5">
                       <div className="min-w-0 flex-1">
                         <p className="font-semibold">{p.name}</p>
-                        <p className="text-sm tabular-nums text-muted">{formatPrice(lineTotal(catalog, l))}</p>
+                        <button onClick={() => remove(l)} className="mt-0.5 text-sm text-muted underline underline-offset-4">Quitar</button>
                       </div>
                       <Stepper value={l.qty} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                      <span className="w-20 shrink-0 text-right font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
                     </li>
                   )
                 }
@@ -974,7 +963,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                     ? `${ownName}: ${own.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}`
                     : comboContents(catalog, c)[0]
                   return (
-                    <li key={l.key} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                    <li key={l.key} className="py-3.5">
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="font-semibold">{c.name}</p>
                         <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
@@ -985,32 +974,32 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                         const pname = catalog.products.find((p) => p.id === chosen[slot])?.name ?? '—'
                         return choices.length > 1 ? (
                           <div key={slot} className="mt-2 flex items-center gap-2 text-sm">
-                            <span className="font-semibold">Bebida</span>
+                            <span className="text-muted">Bebida</span>
                             <Select
                               label="Bebida del combo"
                               size="sm"
                               value={chosen[slot]}
                               onChange={(id) => onComboDrink(l.key, slot, id)}
                               options={choices.map((p) => ({ value: p.id, label: p.name }))}
-                              className="min-w-44"
+                              className="min-w-40"
                             />
                           </div>
                         ) : (
                           <p key={slot} className="text-sm text-muted">+ {pname}</p>
                         )
                       })}
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <LineAction onClick={() => onEditCombo(l)}>Cambiar sánguche</LineAction>
-                        {own && <LineAction onClick={() => onFromCombo(l)}>Sin combo</LineAction>}
-                        <LineAction onClick={() => onRepeat(l)}>Repetir</LineAction>
-                        <LineAction onClick={() => remove(l)} muted>Quitar</LineAction>
-                      </div>
+                      <LineLinks>
+                        <LineLink onClick={() => onEditCombo(l)}>Cambiar sánguche</LineLink>
+                        {own && <LineLink onClick={() => onFromCombo(l)}>Sin combo</LineLink>}
+                        <LineLink onClick={() => onRepeat(l)}>Repetir</LineLink>
+                        <LineLink onClick={() => remove(l)}>Quitar</LineLink>
+                      </LineLinks>
                     </li>
                   )
                 }
                 const preset = l.presetId ? catalog.presets.find((p) => p.id === l.presetId) : null
                 return (
-                  <li key={l.key} className="rounded-2xl bg-card p-4 ring-1 ring-line">
+                  <li key={l.key} className="py-3.5">
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="font-semibold">
                         {preset?.name ?? 'Sánguche armado'}
@@ -1021,12 +1010,12 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                     <p className="mt-0.5 text-sm leading-snug text-muted">
                       {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
                     </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <LineAction onClick={() => onEdit(l)}>Editar</LineAction>
-                      <LineAction onClick={() => onRepeat(l)}>Repetir</LineAction>
-                      <LineAction onClick={() => remove(l)} muted>Quitar</LineAction>
-                    </div>
-                    <ComboOffer catalog={catalog} line={l} onAccept={(c) => onToCombo(l, c)} />
+                    <LineLinks>
+                      <LineLink onClick={() => onEdit(l)}>Editar</LineLink>
+                      <LineLink onClick={() => onRepeat(l)}>Repetir</LineLink>
+                      <LineLink onClick={() => remove(l)}>Quitar</LineLink>
+                      <ComboOffer catalog={catalog} line={l} onAccept={(c) => onToCombo(l, c)} />
+                    </LineLinks>
                   </li>
                 )
               })}
@@ -1130,41 +1119,24 @@ function ComboOffer({ catalog, line, onAccept }: {
 }) {
   const combo = comboForSandwich(catalog, line.optionIds)
   if (!combo) return null
-  const sandwich = sandwichPrice(catalog, line.optionIds)
-  // "una bebida" si se puede elegir; si no, el nombre del acompañamiento.
-  const extras = combo.productIds
-    .map((id) => (comboChoices(catalog, id).filter((p) => p.available).length > 1 ? 'una bebida' : catalog.products.find((p) => p.id === id)?.name))
-    .filter(Boolean)
-    .join(' + ')
-  const plus = combo.price - sandwich
-  const saved = comboExtrasPrice(catalog, combo) - plus
+  const plus = combo.price - sandwichPrice(catalog, line.optionIds)
+  // En segundo plano: un enlace más, en amarillo.
   return (
-    <div className="mt-3 flex items-center gap-3 rounded-xl bg-[var(--accent)]/15 px-3 py-2.5 ring-1 ring-[var(--accent)]/40">
-      <div className="min-w-0 flex-1 text-sm leading-snug">
-        <p className="font-bold">Hacelo {combo.name}</p>
-        <p className="text-muted">
-          Sumale {extras} por <span className="whitespace-nowrap font-semibold text-ink tabular-nums">{formatPrice(plus)}</span> más
-          {saved > 0 && <> · ahorrás <span className="whitespace-nowrap tabular-nums">{formatPrice(saved)}</span></>}
-        </p>
-      </div>
-      <button onClick={() => onAccept(combo)} className="shrink-0 rounded-full bg-[var(--accent)] px-3.5 py-2 text-sm font-bold text-[var(--on-accent)]">
-        Sumar
-      </button>
-    </div>
-  )
-}
-
-/** Botón de acción de una línea del pedido (Editar, Repetir, Quitar…). */
-function LineAction({ onClick, muted = false, children }: { onClick: () => void; muted?: boolean; children: ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ring-1 ring-line ${muted ? 'text-muted' : 'text-ink'}`}
-    >
-      {children}
+    <button onClick={() => onAccept(combo)} className="font-semibold text-[var(--accent)] underline underline-offset-4">
+      Hacelo combo +{formatPrice(plus)}
     </button>
   )
 }
+
+/** Acciones de una línea, como enlaces chicos (en segundo plano). */
+function LineLinks({ children }: { children: ReactNode }) {
+  return <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">{children}</div>
+}
+
+function LineLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
+  return <button onClick={onClick} className="text-muted underline underline-offset-4">{children}</button>
+}
+
 
 /** Arriba del menú, solo con cuenta: la tarjeta de sellos y las promos. Sin cuenta no se muestra nada. */
 /** Una promo (solo la ven los clientes con cuenta; el descuento se aplica solo en Tu pedido). */
@@ -1206,7 +1178,7 @@ function RewardAndDiscounts({ account, catalog, cart }: {
   const canReward = !!me?.rewards && !!bestRewardLine(catalog, cart)
   if (!canReward && !discounts.length) return null
   return (
-    <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-line">
+    <div className="mt-1 border-t border-line pt-3.5">
       {canReward && (
         <div className="flex items-center justify-between gap-3">
           <span className="min-w-0">
@@ -1226,5 +1198,19 @@ function RewardAndDiscounts({ account, catalog, cart }: {
         </div>
       )}
     </div>
+  )
+}
+
+/** "+" redondo para agregar al pedido; muestra un tilde un momento al agregar. */
+function AddButton({ added, disabled, label, onClick }: { added: boolean; disabled: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={label}
+      className={`grid size-11 shrink-0 place-items-center rounded-2xl text-2xl font-black transition active:scale-90 disabled:opacity-30 ${added ? 'bg-primary text-on-primary' : 'bg-[var(--accent)] text-[var(--on-accent)]'}`}
+    >
+      {added ? <span className="text-base">✓</span> : '+'}
+    </button>
   )
 }

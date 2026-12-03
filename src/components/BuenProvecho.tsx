@@ -39,23 +39,19 @@ export default function BuenProvecho({ order, onRated }: { order: PublicOrder; o
   const rise = (delay: number) => ({ animationDelay: `${delay}s` })
 
   return (
-    <div style={accentVars(shop.accent)} className="relative min-h-dvh overflow-hidden bg-paper text-ink">
+    <div style={accentVars(shop.accent)} className="deli-bg relative min-h-dvh overflow-hidden text-ink">
       <Confetti accent={shop.accent} />
       <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-8 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <div className="flex justify-center">
           <Brand name={shop.name} logoUrl={shop.logoUrl} light sub className="text-[1.9rem]" />
         </div>
 
-        <div className="mt-6 flex justify-center" aria-hidden>
-          <Sandwich />
-        </div>
-
-        <h1 className="titulo mt-4 text-center text-[2.4rem] animate-rise" style={rise(0.55)}>¡Buen provecho!</h1>
-        <p className="mt-2 text-center font-display text-xs font-semibold tracking-[0.3em] text-[var(--accent)] uppercase animate-rise" style={rise(0.65)}>
+        <h1 className="titulo mt-8 text-center text-[2.6rem] leading-[1.02] animate-rise" style={rise(0.3)}>¡Buen<br />provecho!</h1>
+        <p className="mt-2 text-center font-display text-xs font-semibold tracking-[0.3em] text-[var(--accent)] uppercase animate-rise" style={rise(0.4)}>
           Que lo disfrutes, {order.customerName}
         </p>
 
-        <div className="mt-8 animate-rise" style={rise(0.8)}>
+        <div className="mt-7 animate-rise" style={rise(0.5)}>
           <RateCard order={order} onRated={onRated} />
         </div>
 
@@ -160,19 +156,6 @@ export default function BuenProvecho({ order, onRated }: { order: PublicOrder; o
         </Link>
       </div>
     </div>
-  )
-}
-
-/** Sánguche que cae y rebota. */
-function Sandwich() {
-  return (
-    <svg viewBox="0 0 32 32" className="size-32 drop-shadow-xl animate-drop-bounce">
-      <path d="M6 13c0-4 4.5-6 10-6s10 2 10 6z" fill="#f7d9a8" />
-      <circle cx="12" cy="10" r=".6" fill="#c98b4a" /><circle cx="16" cy="9" r=".6" fill="#c98b4a" /><circle cx="20" cy="10.3" r=".6" fill="#c98b4a" />
-      <rect x="5" y="14.5" width="22" height="2.5" rx="1.2" fill="#7ac74f" />
-      <rect x="5.5" y="18" width="21" height="2.5" rx="1.2" fill="#e8a0a0" />
-      <path d="M6 22h20c0 2-1.5 3-4 3H10c-2.5 0-4-1-4-3z" fill="#f7d9a8" />
-    </svg>
   )
 }
 
