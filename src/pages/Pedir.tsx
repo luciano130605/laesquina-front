@@ -1,5 +1,5 @@
 import { accentVars } from '../lib/theme'
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { store } from '../lib/store'
 import type { CartLine, Catalog, Combo, GroupOrder, Preset, PublicOrder } from '../lib/types'
@@ -28,7 +28,7 @@ import { Toggle } from '../components/ui'
 type View =
   | { name: 'welcome' }
   | { name: 'home' }
-  | { name: 'builder'; presetId: string | null; optionIds: string[]; editKey: string | null }
+  | { name: 'builder'; presetId: string | null; optionIds: string[]; editKey: string | null; alsoKeys?: string[] }
   | { name: 'review' }
 
 type SavedCart = { lines: CartLine[]; at: string }
@@ -212,16 +212,18 @@ export default function Pedir() {
   const total = cartTotal(catalog, cart)
   const count = cart.reduce((n, l) => n + (l.type === 'product' ? l.qty : 1), 0)
 
-  function addSandwich(presetId: string | null, optionIds: string[], editKey: string | null) {
+  /** `alsoKeys`: las otras líneas iguales (cantidad > 1): se cambian todas juntas. */
+  function addSandwich(presetId: string | null, optionIds: string[], editKey: string | null, alsoKeys: string[] = []) {
+    const keys = new Set(editKey ? [editKey, ...alsoKeys] : [])
     const editing = editKey ? cart.find((l) => l.key === editKey) : null
     if (editing?.type === 'combo' && catalog) {
-      changeComboSandwich(editing, presetId, optionIds)
+      for (const l of cart) if (keys.has(l.key) && l.type === 'combo') changeComboSandwich(l, presetId, optionIds)
       setView({ name: 'review' })
       return
     }
     setCart((c) =>
       editKey
-        ? c.map((l) => (l.key === editKey ? { type: 'sandwich', key: editKey, presetId, optionIds, ...(l.who ? { who: l.who } : {}) } : l))
+        ? c.map((l) => (keys.has(l.key) ? { type: 'sandwich', key: l.key, presetId, optionIds, ...(l.who ? { who: l.who } : {}) } : l))
         : [...c, { type: 'sandwich', key: newKey(), presetId, optionIds }],
     )
     setView(editKey ? { name: 'review' } : { name: 'home' })
@@ -417,7 +419,7 @@ export default function Pedir() {
           catalog={catalog}
           initial={view}
           onCancel={() => setView(view.editKey ? { name: 'review' } : { name: 'home' })}
-          onDone={(ids, presetId) => addSandwich(presetId, ids, view.editKey)}
+          onDone={(ids, presetId) => addSandwich(presetId, ids, view.editKey, view.alsoKeys)}
           note={comboNote}
         />
       )}
@@ -434,8 +436,8 @@ export default function Pedir() {
           onName={(n) => { setName(n); localStorage.setItem(NAME_KEY, n) }}
           onNote={setNote}
           onBack={() => { setNotice(null); setView({ name: 'home' }) }}
-          onEdit={(l) => setView({ name: 'builder', presetId: l.presetId, optionIds: l.optionIds, editKey: l.key })}
-          onEditCombo={(l) => {
+          onEdit={(l, also) => setView({ name: 'builder', presetId: l.presetId, optionIds: l.optionIds, editKey: l.key, alsoKeys: also })}
+          onEditCombo={(l, also) => {
             const c = catalog.combos.find((x) => x.id === l.comboId)
             const preset = c ? catalog.presets.find((p) => p.id === c.presetId) : null
             setView({
@@ -443,6 +445,7 @@ export default function Pedir() {
               presetId: l.optionIds?.length ? l.presetId ?? null : preset?.id ?? null,
               optionIds: l.optionIds?.length ? l.optionIds : preset?.optionIds ?? [],
               editKey: l.key,
+              alsoKeys: also,
             })
           }}
           onRemove={(key) => setCart((c) => c.filter((l) => l.key !== key))}
@@ -819,9 +822,10 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   onName: (n: string) => void
   onNote: (n: string) => void
   onBack: () => void
-  onEdit: (l: Extract<CartLine, { type: 'sandwich' }>) => void
+  /** `also`: las otras líneas iguales, que se cambian junto con esta. */
+  onEdit: (l: Extract<CartLine, { type: 'sandwich' }>, also: string[]) => void
   /** Cambiar el sánguche de un combo (de su mismo precio). */
-  onEditCombo: (l: Extract<CartLine, { type: 'combo' }>) => void
+  onEditCombo: (l: Extract<CartLine, { type: 'combo' }>, also: string[]) => void
   onRemove: (key: string) => void
   /** Vuelve a poner una línea que se sacó (Deshacer). */
   onRestore: (l: CartLine, index: number) => void
@@ -850,9 +854,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   }
   const optionById = new Map(catalog.options.map((o) => [o.id, o]))
   const total = cartTotal(catalog, cart)
-  const items = cart
   // Quitar con "Deshacer" (sin preguntar).
-  const [removed, setRemoved] = useState<{ line: CartLine; index: number; label: string } | null>(null)
+  const [removed, setRemoved] = useState<{ lines: { line: CartLine; index: number }[]; label: string } | null>(null)
   useEffect(() => {
     if (!removed) return
     const t = setTimeout(() => setRemoved(null), 6000)
@@ -862,14 +865,16 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
     l.type === 'combo' ? catalog.combos.find((c) => c.id === l.comboId)?.name ?? 'el combo'
       : l.type === 'sandwich' ? (l.presetId && catalog.presets.find((p) => p.id === l.presetId)?.name) || 'el sánguche armado'
         : 'la bebida'
-  const remove = (l: CartLine) => {
-    setRemoved({ line: l, index: cart.findIndex((x) => x.key === l.key), label: labelOf(l) })
-    onRemove(l.key)
+  /** Quita todas las líneas de un renglón (se pueden recuperar con "Deshacer"). */
+  const removeAll = (ls: CartLine[]) => {
+    setRemoved({ lines: ls.map((l) => ({ line: l, index: cart.findIndex((x) => x.key === l.key) })), label: labelOf(ls[0]) })
+    ls.forEach((l) => onRemove(l.key))
   }
   const undo = () => {
-    if (removed) onRestore(removed.line, removed.index)
+    if (removed) [...removed.lines].sort((a, b) => a.index - b.index).forEach(({ line, index }) => onRestore(line, index))
     setRemoved(null)
   }
+  const groups = groupLines(cart)
   const viaMp = !!timing && (timing.later || timing.payMp || !!account?.remote)
   const off = (account?.discounts ?? []).reduce((s, d) => s + d.amount, 0)
   const toPay = Math.max(0, total - off)
@@ -936,21 +941,32 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
         </div>
       ) : (
         <>
-          {items.length > 0 && (
-            <ul className="divide-y divide-line">
-              {items.map((l) => {
+          {groups.length > 0 && (
+            <ul className="space-y-2">
+              {groups.map((ls) => {
+                const l = ls[0]
+                const n = l.type === 'product' ? l.qty : ls.length
+                const more = (v: number) => {
+                  if (l.type === 'product') return onProductQty(l.productId, v)
+                  if (v <= 0) return removeAll(ls)
+                  if (v > n) onRepeat(ls[ls.length - 1])
+                  else onRemove(ls[ls.length - 1].key)
+                }
+                const also = ls.slice(1).map((x) => x.key)
                 if (l.type === 'product') {
                   const p = catalog.products.find((p) => p.id === l.productId)
                   if (!p) return null
                   return (
-                    <li key={l.key} className="flex items-center gap-3 py-3.5">
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold">{p.name}</p>
-                        <button onClick={() => remove(l)} className="mt-0.5 text-sm text-muted underline underline-offset-4">Quitar</button>
+                    <SwipeRow key={l.key} label={p.name} onDelete={() => removeAll(ls)}>
+                      <div className="flex items-center gap-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold">{p.name}</p>
+                          <p className="text-sm text-muted tabular-nums">{formatPrice(p.price)} c/u</p>
+                        </div>
+                        <Qty value={n} onChange={more} label={p.name} />
+                        <span className="w-[4.5rem] shrink-0 text-right font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
                       </div>
-                      <Stepper value={l.qty} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
-                      <span className="w-20 shrink-0 text-right font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
-                    </li>
+                    </SwipeRow>
                   )
                 }
                 if (l.type === 'combo') {
@@ -963,68 +979,72 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                     ? `${ownName}: ${own.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}`
                     : comboContents(catalog, c)[0]
                   return (
-                    <li key={l.key} className="py-3.5">
+                    <SwipeRow key={l.key} label={c.name} onDelete={() => removeAll(ls)} onTap={() => onEditCombo(l, also)}>
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="font-semibold">{c.name}</p>
-                        <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price)}</span>
+                        <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price * n)}</span>
                       </div>
                       <p className="mt-0.5 text-sm leading-snug text-muted">{sandwichText}</p>
-                      {c.productIds.map((original, slot) => {
-                        const choices = comboChoices(catalog, original).filter((p) => p.available || p.id === chosen[slot])
-                        const pname = catalog.products.find((p) => p.id === chosen[slot])?.name ?? '—'
-                        return choices.length > 1 ? (
-                          <div key={slot} className="mt-2 flex items-center gap-2 text-sm">
-                            <span className="text-muted">Bebida</span>
-                            <Select
-                              label="Bebida del combo"
-                              size="sm"
-                              value={chosen[slot]}
-                              onChange={(id) => onComboDrink(l.key, slot, id)}
-                              options={choices.map((p) => ({ value: p.id, label: p.name }))}
-                              className="min-w-40"
-                            />
-                          </div>
-                        ) : (
-                          <p key={slot} className="text-sm text-muted">+ {pname}</p>
-                        )
-                      })}
-                      <LineLinks>
-                        <LineLink onClick={() => onEditCombo(l)}>Cambiar sánguche</LineLink>
-                        {own && <LineLink onClick={() => onFromCombo(l)}>Sin combo</LineLink>}
-                        <LineLink onClick={() => onRepeat(l)}>Repetir</LineLink>
-                        <LineLink onClick={() => remove(l)}>Quitar</LineLink>
-                      </LineLinks>
-                    </li>
+                      <div className="mt-2 flex items-center gap-2" data-no-tap>
+                        {c.productIds.map((original, slot) => {
+                          const choices = comboChoices(catalog, original).filter((p) => p.available || p.id === chosen[slot])
+                          const pname = catalog.products.find((p) => p.id === chosen[slot])?.name ?? '—'
+                          return choices.length > 1 ? (
+                            <span key={slot} className="flex items-center gap-2 text-sm">
+                              <span className="text-muted">Bebida</span>
+                              <Select
+                                label="Bebida del combo"
+                                size="sm"
+                                value={chosen[slot]}
+                                onChange={(id) => ls.forEach((x) => onComboDrink(x.key, slot, id))}
+                                options={choices.map((p) => ({ value: p.id, label: p.name }))}
+                                className="min-w-36"
+                              />
+                            </span>
+                          ) : (
+                            <span key={slot} className="text-sm text-muted">+ {pname}</span>
+                          )
+                        })}
+                        <span className="flex-1" />
+                        <Qty value={n} onChange={more} label={c.name} />
+                      </div>
+                      {own && (
+                        <button data-no-tap onClick={() => ls.forEach((x) => x.type === 'combo' && onFromCombo(x))} className="mt-2 text-sm text-muted underline underline-offset-4">
+                          Sin combo
+                        </button>
+                      )}
+                    </SwipeRow>
                   )
                 }
                 const preset = l.presetId ? catalog.presets.find((p) => p.id === l.presetId) : null
+                const name = preset?.name ?? 'Sánguche armado'
                 return (
-                  <li key={l.key} className="py-3.5">
+                  <SwipeRow key={l.key} label={name} onDelete={() => removeAll(ls)} onTap={() => onEdit(l, also)}>
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="font-semibold">
-                        {preset?.name ?? 'Sánguche armado'}
+                        {name}
                         {preset && isModified(preset.optionIds, l.optionIds) && <span className="font-normal text-muted"> (modificado)</span>}
                       </p>
-                      <span className="shrink-0 font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l))}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">{formatPrice(lineTotal(catalog, l) * n)}</span>
                     </div>
                     <p className="mt-0.5 text-sm leading-snug text-muted">
                       {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
                     </p>
-                    <LineLinks>
-                      <LineLink onClick={() => onEdit(l)}>Editar</LineLink>
-                      <LineLink onClick={() => onRepeat(l)}>Repetir</LineLink>
-                      <LineLink onClick={() => remove(l)}>Quitar</LineLink>
-                      <ComboOffer catalog={catalog} line={l} onAccept={(c) => onToCombo(l, c)} />
-                    </LineLinks>
-                  </li>
+                    <div className="mt-2 flex items-center gap-2" data-no-tap>
+                      <ComboOffer catalog={catalog} line={l} onAccept={(c) => ls.forEach((x) => x.type === 'sandwich' && onToCombo(x, c))} />
+                      <span className="flex-1" />
+                      <Qty value={n} onChange={more} label={name} />
+                    </div>
+                  </SwipeRow>
                 )
               })}
             </ul>
           )}
+          {groups.length > 0 && <p className="mt-2 text-center text-xs text-muted">Tocá un producto para cambiarlo · deslizalo para quitarlo</p>}
 
           {removed && (
             <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
-              <span className="min-w-0 truncate">Sacaste {removed.label}</span>
+              <span className="min-w-0 truncate">Sacaste {removed.label}{removed.lines.length > 1 ? ` (x${removed.lines.length})` : ''}</span>
               <button onClick={undo} className="shrink-0 font-bold text-[var(--accent)]">Deshacer</button>
             </div>
           )}
@@ -1122,20 +1142,15 @@ function ComboOffer({ catalog, line, onAccept }: {
   const plus = combo.price - sandwichPrice(catalog, line.optionIds)
   // En segundo plano: un enlace más, en amarillo.
   return (
-    <button onClick={() => onAccept(combo)} className="font-semibold text-[var(--accent)] underline underline-offset-4">
-      Hacelo combo +{formatPrice(plus)}
+    <button
+      onClick={() => onAccept(combo)}
+      className="rounded-full border-[1.5px] border-dashed border-[var(--accent)]/60 px-3 py-1 text-sm font-bold whitespace-nowrap text-[var(--accent)]"
+    >
+      Hacelo combo + {formatPrice(plus)}
     </button>
   )
 }
 
-/** Acciones de una línea, como enlaces chicos (en segundo plano). */
-function LineLinks({ children }: { children: ReactNode }) {
-  return <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">{children}</div>
-}
-
-function LineLink({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return <button onClick={onClick} className="text-muted underline underline-offset-4">{children}</button>
-}
 
 
 /** Arriba del menú, solo con cuenta: la tarjeta de sellos y las promos. Sin cuenta no se muestra nada. */
@@ -1212,5 +1227,82 @@ function AddButton({ added, disabled, label, onClick }: { added: boolean; disabl
     >
       {added ? <span className="text-base">✓</span> : '+'}
     </button>
+  )
+}
+
+/**
+ * Junta las líneas iguales en un renglón con cantidad (los sánguches y combos se guardan uno
+ * por línea; las bebidas ya tienen cantidad). Mantiene el orden del pedido.
+ */
+function groupLines(cart: CartLine[]): CartLine[][] {
+  const out = new Map<string, CartLine[]>()
+  for (const l of cart) {
+    const sig = l.type === 'product'
+      ? `p:${l.key}`
+      : JSON.stringify([l.type, l.type === 'combo' ? l.comboId : null, l.presetId ?? null, [...(l.optionIds ?? [])].sort(), l.type === 'combo' ? l.productIds ?? null : null, l.who ?? ''])
+    const g = out.get(sig)
+    if (g) g.push(l)
+    else out.set(sig, [l])
+  }
+  return [...out.values()]
+}
+
+/** − cantidad +, compacto. Con "−" en 1 se quita (con Deshacer). */
+function Qty({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+  return (
+    <div className="flex shrink-0 items-center rounded-full ring-[1.5px] ring-line" data-no-tap>
+      <button onClick={() => onChange(value - 1)} aria-label={value === 1 ? `Quitar ${label}` : `Uno menos de ${label}`} className="grid size-8 place-items-center text-lg font-extrabold text-[var(--accent)]">−</button>
+      <span className="min-w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{value}</span>
+      <button onClick={() => onChange(Math.min(20, value + 1))} aria-label={`Uno más de ${label}`} className="grid size-8 place-items-center text-lg font-extrabold text-[var(--accent)]">+</button>
+    </div>
+  )
+}
+
+/**
+ * Renglón del pedido: se toca para cambiarlo y se desliza a la izquierda para quitarlo.
+ * Los controles de adentro (cantidad, bebida, "Hacelo combo") llevan `data-no-tap`.
+ */
+function SwipeRow({ children, label, onDelete, onTap }: { children: ReactNode; label: string; onDelete: () => void; onTap?: () => void }) {
+  const [dx, setDx] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const start = useRef<{ x: number; y: number; moved: boolean; locked: 'x' | 'y' | null } | null>(null)
+  const LIMIT = 96
+  const onDown = (e: ReactPointerEvent) => {
+    if ((e.target as HTMLElement).closest('[data-no-tap], button, [role="listbox"]')) return
+    start.current = { x: e.clientX, y: e.clientY, moved: false, locked: null }
+  }
+  const onMove = (e: ReactPointerEvent) => {
+    const s = start.current
+    if (!s) return
+    const mx = e.clientX - s.x, my = e.clientY - s.y
+    if (!s.locked && (Math.abs(mx) > 8 || Math.abs(my) > 8)) s.locked = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'
+    if (s.locked !== 'x') return
+    s.moved = true
+    setDragging(true)
+    ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+    setDx(Math.max(-LIMIT * 1.6, Math.min(0, mx)))
+  }
+  const onUp = () => {
+    const s = start.current
+    start.current = null
+    setDragging(false)
+    if (!s) return
+    if (!s.moved) { if (s.locked === null) onTap?.(); return }
+    if (dx < -LIMIT * 0.75) { setDx(-400); setTimeout(onDelete, 160) } else setDx(0)
+  }
+  return (
+    <li className="relative overflow-hidden rounded-2xl bg-red-700">
+      <button onClick={onDelete} className="absolute inset-y-0 right-0 w-24 font-bold text-white" aria-label={`Quitar ${label}`} tabIndex={-1}>Quitar</button>
+      <div
+        onPointerDown={onDown}
+        onPointerMove={onMove}
+        onPointerUp={onUp}
+        onPointerCancel={() => { start.current = null; setDragging(false); setDx(0) }}
+        style={{ transform: `translateX(${dx}px)`, touchAction: 'pan-y' }}
+        className={`relative cursor-pointer rounded-2xl bg-card p-3.5 ring-1 ring-line select-none ${dragging ? '' : 'transition-transform duration-200'}`}
+      >
+        {children}
+      </div>
+    </li>
   )
 }
