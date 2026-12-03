@@ -673,17 +673,14 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {repeat && (
         <button
           onClick={onRepeat}
-          className="mt-6 flex w-full items-center gap-3 rounded-2xl bg-card p-4 text-left ring-1 ring-line active:scale-[.99]"
+          aria-label={`Repetir mi último pedido: ${repeat.summary}`}
+          className="mt-6 flex w-full items-center gap-2.5 rounded-full bg-card py-2.5 pr-4 pl-2.5 text-left ring-1 ring-line active:scale-[.99]"
         >
-      
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">Repetir mi último pedido</span>
-            <span className="line-clamp-2 text-sm leading-snug text-muted">{repeat.summary}</span>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
+            <Icon name="repeat" className="size-4" strokeWidth={2} />
           </span>
-          <span className="shrink-0 text-right">
-            <span className="block font-semibold tabular-nums">{formatPrice(repeat.total)}</span>
-            <span className="text-xs font-semibold text-[var(--accent)]">Repetir</span>
-          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">Lo mismo que la otra vez</span>
+          <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPrice(repeat.total)}</span>
         </button>
       )}
 
