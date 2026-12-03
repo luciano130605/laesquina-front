@@ -5,14 +5,13 @@ import { useShop } from '../lib/useShop'
 import { useTitle } from '../lib/hooks'
 import { store } from '../lib/store'
 import { setCustomer, useCustomer } from '../lib/cuenta'
-import { enableAccountPush, isIOS, isStandalone, pushSupport, syncAccountPush, type NotifyState } from '../lib/notify'
+import { enableAccountPush, pushSupport, syncAccountPush, type NotifyState } from '../lib/notify'
 import { formatPrice } from '../lib/format'
 import Brand from '../components/Brand'
 import Sellos from '../components/Sellos'
 import { useConfirm } from '../components/Confirm'
 import { Toggle } from '../components/ui'
 
-type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' })
 
@@ -23,7 +22,6 @@ export default function Cuenta() {
   const shop = useShop()
   const ask = useConfirm()
   const [push, setPush] = useState<NotifyState | null>(null)
-  const [install, setInstall] = useState<InstallEvent | null>(null)
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -36,18 +34,11 @@ export default function Cuenta() {
     syncAccountPush((sub) => store.saveCustomerPush(sub)).then((ok) => { if (ok) setPush('on') }).catch(() => {})
   }, [meId])
 
-  useEffect(() => {
-    const onPrompt = (e: Event) => { e.preventDefault(); setInstall(e as InstallEvent) }
-    window.addEventListener('beforeinstallprompt', onPrompt)
-    return () => window.removeEventListener('beforeinstallprompt', onPrompt)
-  }, [])
-
   if (me === undefined) return <div className="grid min-h-dvh place-items-center bg-paper text-muted">Cargando…</div>
   if (me === null) return <Navigate to="/entrar" replace />
 
   const support = pushSupport()
   const pushState: NotifyState = push ?? (me.push ? 'on' : support === 'ok' ? (Notification.permission === 'denied' ? 'denied' : 'ask') : support)
-  const showInstall = !isStandalone() && (isIOS() || install)
 
   async function activatePush() {
     setError(null)
@@ -143,35 +134,16 @@ export default function Cuenta() {
           <p className="mt-0.5 text-sm text-muted">Te avisamos de promos y cuando tu pedido está listo.</p>
           {pushState === 'on' ? (
             <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm font-semibold">Avisos activados</p>
-          ) : pushState === 'ios-install' ? (
+          ) : pushState === 'ios-install' || pushState === 'unsupported' ? (
             <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm">
-              En iPhone los avisos llegan si agregás La Esquina a tu inicio: tocá <strong>Compartir</strong> → <strong>Agregar a inicio</strong>, abrila desde ahí y volvé a esta pantalla.
+              {me.promos ? 'En este celular te avisamos por mail.' : 'En este celular te avisamos por mail: activá “Promos por mail” acá abajo.'}
             </p>
           ) : pushState === 'denied' ? (
-            <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm">Los avisos están bloqueados en el navegador. Podés habilitarlos desde la configuración del sitio.</p>
-          ) : pushState === 'unsupported' ? (
-            <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm">Este navegador no tiene avisos. Te mandamos las promos por mail.</p>
+            <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm">Los avisos están bloqueados en el navegador, así que te avisamos por mail.</p>
           ) : (
             <button onClick={activatePush} className="mt-3 w-full rounded-2xl bg-primary py-3 font-bold text-on-primary">Activar avisos</button>
           )}
         </section>
-
-        {showInstall && (
-          <section className={card}>
-            <p className="font-semibold">Tené La Esquina en tu inicio</p>
-            <p className="mt-0.5 text-sm text-muted">Se abre como una app, sin buscar el link.</p>
-            {install ? (
-              <button
-                onClick={async () => { await install.prompt(); setInstall(null) }}
-                className="mt-3 w-full rounded-2xl bg-primary py-3 font-bold text-on-primary"
-              >
-                Agregar a inicio
-              </button>
-            ) : (
-              <p className="mt-3 rounded-xl bg-ink/[.06] px-3 py-2.5 text-sm">Tocá <strong>Compartir</strong> en Safari y después <strong>Agregar a inicio</strong>.</p>
-            )}
-          </section>
-        )}
 
         <section className={`${card} divide-y divide-line py-1`}>
           <div className="py-3">

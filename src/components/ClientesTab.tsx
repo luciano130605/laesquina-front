@@ -136,6 +136,9 @@ function Clientes({ list, run, demo }: { list: CustomerRow[] | null; run: Run; d
                 <p className="mt-1 text-xs text-muted">
                   {c.orders} {c.orders === 1 ? 'compra' : 'compras'} · {ago(c.lastOrderAt)} · {c.push ? 'con avisos' : 'sin avisos'}{c.promos ? '' : ' · no quiere promos por mail'}
                 </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  ¿Por qué no viene?: {c.winbackAsked ? 'ya se le preguntó' : c.winbackAt ? `se le pregunta solo el ${new Date(c.winbackAt).toLocaleDateString('es-AR', { day: 'numeric', month: 'numeric' })} si no vuelve` : `se pregunta solo desde la compra ${WINBACK_MIN_ORDERS}`}
+                </p>
               </div>
               <div className="text-right">
                 <p className="font-display text-xl font-extrabold tabular-nums">{c.stamps} {c.stamps === 1 ? 'sello' : 'sellos'}</p>
@@ -155,7 +158,7 @@ function Clientes({ list, run, demo }: { list: CustomerRow[] | null; run: Run; d
                 <Button variant="ghost" className="py-1.5" onClick={async () => {
                   if (await ask({ title: `¿Preguntarle a ${c.name} por qué dejó de venir?`, message: c.push ? 'Le llega un aviso al celular.' : 'No tiene avisos activados: le llega por mail.', confirmLabel: 'Preguntar' }))
                     await run(async () => { const r = await store.sendWinback(c.id); return r }, 'Listo, le preguntamos')
-                }}>Preguntar por qué no viene</Button>
+                }}>{c.winbackAsked ? 'Volver a preguntar por qué no viene' : 'Preguntar ya por qué no viene'}</Button>
               </div>
             )}
           </li>
