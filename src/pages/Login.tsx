@@ -25,6 +25,7 @@ export default function Login() {
   /** Cuenta temporal: hay que cambiar los datos. `known` = la contraseña actual ya la tipeó. */
   const [change, setChange] = useState<{ known: boolean } | null>(null)
   const [done, setDone] = useState(false)
+  const emptied = params.get('vaciada') === '1'
   useEffect(() => { store.getPublicCatalog().then((c) => setShopName(c.shop.name)).catch(() => {}) }, [])
   useTitle(shopName ? `Ingresar · ${shopName}` : 'Ingresar')
 
@@ -69,6 +70,11 @@ export default function Login() {
         ) : (
           <>
             <p className="mt-2 text-muted">Panel, caja y cocina.</p>
+            {emptied && !done && (
+              <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                Base vaciada. El primer ingreso se hace con la cuenta de prueba.
+              </p>
+            )}
             {done && (
               <p role="status" className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
                 ¡Listo! Guardamos tus datos. Entrá con tu correo y tu contraseña nueva.

@@ -3,7 +3,8 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from 're
 import { store } from '../lib/store'
 import { DEFAULT_SCHEDULING, LEAD_OPTIONS, type Catalog, type Shop } from '../lib/types'
 import Select from './Select'
-import { Button, Field, ShopLogo, inputClass } from './ui'
+import { Button, Checkbox, Field, PasswordInput, ShopLogo, inputClass } from './ui'
+import { useNavigate } from 'react-router-dom'
 import { prepareLogo } from '../lib/image'
 import { cleanGoogleReview, cleanInstagram } from '../lib/social'
 import ScheduleEditor from './ScheduleEditor'
@@ -48,6 +49,7 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
   }
 
   return (
+    <>
     <form onSubmit={submit} className="max-w-lg space-y-5" style={accentVars(form.accent)}>
       <LogoField catalog={catalog} setCatalog={setCatalog} onError={onError} accent={form.accent} />
       <Field label="Nombre del local">
@@ -143,6 +145,8 @@ export default function LocalTab({ catalog, setCatalog, onError }: Props) {
         {saved && <span className="text-sm text-emerald-700">Guardado</span>}
       </div>
     </form>
+    <ResetForDelivery />
+    </>
   )
 }
 
@@ -204,5 +208,66 @@ function LogoField({ catalog, setCatalog, onError, accent }: Props & { accent: s
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * Vaciar para entregar: borra pedidos, opiniones y todas las cuentas (también la tuya) y deja
+ * la cuenta de prueba laesquina@admin.com / admin123 para que el dueño elija sus datos.
+ */
+function ResetForDelivery() {
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [team, setTeam] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await store.resetForDelivery({ password, confirm: confirm.trim(), team, menu })
+      nav('/login?vaciada=1', { replace: true })
+    } catch (err) {
+      setError((err as Error).message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mt-12 max-w-lg rounded-2xl p-5 ring-1 ring-red-300">
+      <h2 className="font-semibold text-red-800">Vaciar para entregar</h2>
+      <p className="mt-1 text-sm text-muted">
+        Borra los pedidos, las opiniones y <strong>todas las cuentas, también la tuya</strong>. Queda la cuenta de prueba
+        <strong> laesquina@admin.com / admin123</strong>: al entrar, el dueño elige su correo y su contraseña.
+      </p>
+      {!open ? (
+        <Button variant="destructive" className="mt-4" onClick={() => setOpen(true)}>Vaciar…</Button>
+      ) : (
+        <form onSubmit={submit} className="mt-4 space-y-4">
+          <div className="space-y-2">
+            <Checkbox checked={team} onChange={(v) => setTeam(v)}>También el equipo (quedan dos cocineros de ejemplo)</Checkbox>
+            <Checkbox checked={menu} onChange={(v) => setMenu(v)}>También el menú, el logo y los datos del local (vuelve el menú de ejemplo)</Checkbox>
+          </div>
+          <Field label="Tu contraseña">
+            <PasswordInput required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Field label="Escribí VACIAR para confirmar">
+            <input required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} autoComplete="off" />
+          </Field>
+          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+          <div className="flex gap-2">
+            <Button type="submit" variant="destructive" disabled={busy || confirm.trim() !== 'VACIAR' || !password}>
+              {busy ? 'Vaciando…' : 'Vaciar y cerrar sesión'}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => { setOpen(false); setPassword(''); setConfirm(''); setError(null) }}>Cancelar</Button>
+          </div>
+        </form>
+      )}
+    </section>
   )
 }
