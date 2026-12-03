@@ -2,7 +2,7 @@ import type {
   Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, Option, Order, OrderStatus, Preset, Product,
   PinArea, PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
 } from './types'
-import type { CustomerMe, CustomerRow, MailLog, Offer, Promo, WinbackAnswer } from '../shared/loyalty'
+import type { CustomerMe, CustomerRow, MailLog, Promo, WinbackAnswer } from '../shared/loyalty'
 
 /**
  * Cliente de la API (laesquina-back). La sesión del panel viaja en una cookie
@@ -139,8 +139,6 @@ export const store = {
 
   // ---------- Cuenta del cliente ----------
   getMe: () => api<CustomerMe | null>('GET', '/cliente/me'),
-  /** Promos vigentes (las ve cualquiera; se usan con la cuenta). */
-  getOffers: () => api<Offer[]>('GET', '/public/promos'),
   /** Manda el código al mail. `test`: en localhost (sin mails) se entra con 1234. */
   requestCode: (email: string) => api<{ ok: true; test?: boolean }>('POST', '/cliente/code', { email }),
   verifyCode: (body: { email: string; code: string; name?: string; promos?: boolean; orderId?: string }) =>

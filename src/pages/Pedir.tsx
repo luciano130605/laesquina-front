@@ -90,11 +90,6 @@ export default function Pedir() {
   })
   // ?premio=1 (desde Mi cuenta): usar el clásico gratis. Si tiene premio, se usa solo (se puede sacar).
   const [useReward, setUseReward] = useState(true)
-  // Promos vigentes: sin cuenta se muestran igual, con "entrá para usarla".
-  const [offers, setOffers] = useState<Offer[]>([])
-  useEffect(() => { store.getOffers().then(setOffers).catch(() => {}) }, [])
-  // Si el dueño crea, cambia o borra una promo, aparece o desaparece al instante.
-  useLive(() => { store.getOffers().then(setOffers).catch(() => {}) }, ['promos'])
   const [name, setName] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
   const [cart, setCart] = useState<CartLine[]>(() => read(sessionStorage, storeKey, []))
   // ?revisar=1 → viene de "Cancelar y corregir": directo al carrito.
@@ -406,7 +401,6 @@ export default function Pedir() {
           a11y={a11y}
           onA11y={toggleA11y}
           me={groupId ? null : me ?? null}
-          offers={groupId ? [] : offers}
           remote={remote && !groupId}
           group={groupId ? { id: groupId, host: group?.hostName ?? '…' } : null}
           onCreateGroup={createGroup}
@@ -591,10 +585,9 @@ function ActiveBanner({ order }: { order: PublicOrder }) {
 
 // ---------------------------------------------------------------------------
 
-function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup, me, offers, remote }: {
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup, me, remote }: {
   catalog: Catalog
   me: CustomerMe | null
-  offers: Offer[]
   remote: boolean
   group: { id: string; host: string } | null
   onCreateGroup: () => void
@@ -660,7 +653,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </p>
       </div>
 
-      <AccountStrip me={me} offers={offers} remote={remote && !group} />
+      <AccountStrip me={me} remote={remote && !group} />
 
       {group && (
         <Link
@@ -1176,26 +1169,23 @@ function LineAction({ onClick, muted = false, children }: { onClick: () => void;
 }
 
 /** Arriba del menú: la tarjeta de sellos y las promos (con cuenta), o la invitación (sin cuenta). */
-function OfferCard({ o, locked }: { o: Offer; locked: boolean }) {
-  const inner = (
-    <>
+/** Una promo (solo la ven los clientes con cuenta; el descuento se aplica solo en Tu pedido). */
+function OfferCard({ o }: { o: Offer }) {
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
       <span className="min-w-0 flex-1">
         <span className="block font-bold leading-snug">{o.title}</span>
         {o.body && <span className="block text-sm text-paper/70">{o.body}</span>}
-        {locked && <span className="mt-1.5 block text-sm font-bold underline underline-offset-4">Entrá con tu cuenta para usarla</span>}
+        <span className="mt-1 block text-xs text-paper/55">Solo para vos · se descuenta en Tu pedido</span>
       </span>
       {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
-    </>
+    </div>
   )
-  const cls = 'mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper'
-  return locked ? <Link to="/entrar?volver=/" className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>
 }
 
-function AccountStrip({ me, offers, remote }: { me: CustomerMe | null; offers: Offer[]; remote: boolean }) {
+function AccountStrip({ me, remote }: { me: CustomerMe | null; remote: boolean }) {
   if (!me)
     return (
-      <>
-      {offers.map((o) => <OfferCard key={o.id} o={o} locked />)}
       <Link to="/entrar?volver=/" className="mt-4 flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
         <span className="min-w-0 flex-1">
           <span className="block font-semibold">{remote ? 'Para pedir desde acá, entrá con tu cuenta' : 'Sumá sellos con tu cuenta'}</span>
@@ -1203,7 +1193,6 @@ function AccountStrip({ me, offers, remote }: { me: CustomerMe | null; offers: O
         </span>
         <span className="shrink-0 text-sm font-bold text-[var(--accent)]">Entrar</span>
       </Link>
-      </>
     )
   return (
     <>
@@ -1214,7 +1203,7 @@ function AccountStrip({ me, offers, remote }: { me: CustomerMe | null; offers: O
         </span>
         <Sellos stamps={me.stamps} rewards={me.rewards} compact />
       </Link>
-      {me.offers.map((o) => <OfferCard key={o.id} o={o} locked={false} />)}
+      {me.offers.map((o) => <OfferCard key={o.id} o={o} />)}
     </>
   )
 }
