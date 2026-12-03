@@ -84,7 +84,7 @@ export default function Llamador() {
       <Header name={board.shop.name} logo={board.shop.logoUrl} clock={tv!.clock} vertical={vertical} />
 
       {empty ? (
-        <PromoCarousel promos={tv!.carousel ? board.promos ?? [] : []} qr={qr} vertical={vertical} />
+        <PromoCarousel promos={tv!.carousel ? board.promos ?? [] : []} qr={qr} vertical={vertical} mp={!!board.shop.mercadoPago} />
       ) : (
         <div className={`grid min-h-0 flex-1 gap-[calc(2.5*var(--u))] px-[calc(3.5*var(--u))] pt-[2vh] pb-[4vh] ${vertical ? 'grid-rows-[1fr_auto]' : 'grid-cols-[1fr_2fr]'}`}>
           <section className={`min-h-0 ${vertical ? 'order-2' : ''}`}>
@@ -162,7 +162,7 @@ function Spotlight({ called }: { called: Called }) {
 }
 
 /** Sin pedidos: los combos van pasando, con el QR para pedir. */
-function PromoCarousel({ promos, qr, vertical }: { promos: Promo[]; qr: string | null; vertical: boolean }) {
+function PromoCarousel({ promos, qr, vertical, mp }: { promos: Promo[]; qr: string | null; vertical: boolean; mp: boolean }) {
   const [i, setI] = useState(0)
   useEffect(() => {
     if (promos.length < 2) return
@@ -204,7 +204,7 @@ function PromoCarousel({ promos, qr, vertical }: { promos: Promo[]; qr: string |
       <div className="flex flex-col items-center">
         {qr && <img src={qr} alt="QR para pedir" className="w-[calc(24*var(--u))] rounded-[calc(1.5*var(--u))] bg-white p-[calc(1*var(--u))] shadow-2xl" />}
         <p className="mt-[3vh] text-center font-display text-[calc(2.6*var(--u))] font-bold">Escaneá y pedí</p>
-        <p className="text-center text-[calc(1.6*var(--u))] text-white/60">Pagás en caja y te avisamos acá</p>
+        <p className="text-center text-[calc(1.6*var(--u))] text-white/60">{mp ? 'Pagás en caja o con Mercado Pago y te avisamos acá' : 'Pagás en caja y te avisamos acá'}</p>
       </div>
     </div>
   )

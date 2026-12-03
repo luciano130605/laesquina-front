@@ -12,6 +12,8 @@ type Props = {
   initial: { presetId: string | null; optionIds: string[]; editKey: string | null }
   onCancel: () => void
   onDone: (optionIds: string[], presetId: string | null) => void
+  /** Aviso arriba (ej. "Para el Clásico + bebida: un sánguche de $6.500"). */
+  note?: string
 }
 
 /**
@@ -19,7 +21,7 @@ type Props = {
  * final "Revisá tu sánguche", donde se ve todo junto y se puede volver a
  * cualquier paso. Si viene de un "de la casa", arranca con todo cargado.
  */
-export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
+export default function Builder({ catalog, initial, onCancel, onDone, note }: Props) {
   const groups = catalog.groups.filter((g) => catalog.options.some((o) => o.groupId === g.id))
   const reviewStep = groups.length
   const [step, setStep] = useState(0)
@@ -78,6 +80,7 @@ export default function Builder({ catalog, initial, onCancel, onDone }: Props) {
         ))}
       </div>
       <p className="mt-2 text-xs text-muted">{caption}</p>
+      {note && <p className="mt-2 rounded-lg bg-[var(--accent)]/15 px-3 py-1.5 text-xs font-semibold ring-1 ring-[var(--accent)]/40">{note}</p>}
     </header>
   )
 
