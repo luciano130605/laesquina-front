@@ -733,11 +733,11 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {!group && canGroup && (
         <button
           onClick={onCreateGroup}
-          className="mt-3 flex w-full items-center justify-center gap-2.5 rounded-full bg-card py-3.5 font-bold ring-1 ring-cream/20 active:scale-[.99]"
+          className="mt-3 flex w-full items-center justify-center gap-2.5 rounded-full border-[1.5px] border-[#f3ead8]/20 bg-[#0e0d0c] py-[15px] text-[15px] font-bold text-[#f3ead8] active:scale-[.99]"
         >
           <span aria-hidden className="flex">
             {[['J', 'bg-[var(--accent)]'], ['V', 'bg-[#f3ead8]'], ['M', 'bg-emerald-300']].map(([l, bg], i) => (
-              <span key={l} className={`grid size-7 place-items-center rounded-full text-xs font-bold text-[#0e0d0c] ring-2 ring-card ${bg} ${i ? '-ml-1.5' : ''}`}>{l}</span>
+              <span key={l} className={`grid size-[26px] place-items-center rounded-full text-[13px] font-bold text-[#0e0d0c] ring-[2.5px] ring-[#0e0d0c] ${bg} ${i ? '-ml-[9px]' : ''}`}>{l}</span>
             ))}
           </span>
           Pedir en grupo
