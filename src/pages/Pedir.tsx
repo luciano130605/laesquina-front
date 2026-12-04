@@ -659,7 +659,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
     <div className={`px-5 ${cart.length ? 'pb-28' : 'pb-8'}`}>
       <div className="deli-bg -mx-5 rounded-b-[2rem] px-5 pt-6 pb-7 text-cream">
         <div className="flex items-center justify-between gap-3">
-          <Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light className="text-xl" />
+          <Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[1.55rem]" />
           <A11yToggle on={a11y} onToggle={onA11y} tone="dark" />
         </div>
         <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
@@ -721,31 +721,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
           Hoy no se puede armar un sánguche: falta algún ingrediente obligatorio. Preguntá en la caja.
         </p>
-      )}
-
-      {presets.length > 0 && (
-        <section className="mt-7">
-          <h2 className="rotulo">Los más pedidos</h2>
-          <ul className="-mx-5 mt-3 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-            {presets.map((p) => {
-              const ok = presetOk(p)
-              return (
-                <li key={p.id} className="w-36 shrink-0 snap-start">
-                  <button onClick={() => setSheet(p)} disabled={!ok} className="block w-full text-left disabled:opacity-40">
-                    <span className="relative block">
-                      <ItemArt kind="sandwich" seed={p.id} className="h-28 rounded-2xl" />
-                      <span className="absolute right-2 bottom-2 grid size-8 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-lg">
-                        <Icon name="plus" className="size-4" strokeWidth={2.4} />
-                      </span>
-                    </span>
-                    <span className="mt-2 block truncate text-sm font-semibold">{p.name}</span>
-                    <span className="block text-sm tabular-nums text-muted">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
       )}
 
       {tabs.length > 0 && (
@@ -961,7 +936,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               </button>
             )}
           </div>
-          <h1 className="mt-1 titulo text-[1.6rem]">Tu pedido</h1>
+          <h1 className="mt-3 mb-2 titulo text-[1.6rem]">Tu pedido</h1>
         </header>
       }
       bottom={
@@ -1005,7 +980,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
       ) : (
         <>
           {groups.length > 0 && (
-            <ul className="space-y-2">
+            <ul className="mt-3 space-y-3">
               {groups.map((ls) => {
                 const l = ls[0]
                 const n = l.type === 'product' ? l.qty : ls.length
@@ -1105,31 +1080,6 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
           )}
           {groups.length > 0 && <p className="mt-2 text-center text-xs text-muted">Tocá un producto para cambiarlo · deslizalo para quitarlo</p>}
 
-          {(() => {
-            // ¿Algo más? Las bebidas que todavía no están en el pedido.
-            const more = catalog.products.filter((p) => p.available && !cart.some((l) => l.type === 'product' && l.productId === p.id))
-            if (!more.length) return null
-            return (
-              <section className="mt-5" aria-label="¿Algo más?">
-                <h3 className="font-semibold">¿Algo más?</h3>
-                <ul className="-mx-5 mt-2 flex gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
-                  {more.map((p) => (
-                    <li key={p.id} className="w-32 shrink-0 rounded-2xl bg-card p-2 ring-1 ring-line">
-                      <ItemArt kind="drink" seed={p.id} className="h-16 rounded-xl" />
-                      <p className="mt-1.5 truncate text-sm font-semibold">{p.name}</p>
-                      <p className="flex items-center justify-between text-sm tabular-nums">
-                        {formatPrice(p.price)}
-                        <button onClick={() => onProductQty(p.id, 1)} aria-label={`Sumar ${p.name}`} className="grid size-7 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
-                          <Icon name="plus" className="size-3.5" strokeWidth={2.4} />
-                        </button>
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )
-          })()}
-
           {removed && (
             <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
               <span className="min-w-0 truncate">Sacaste {removed.label}{removed.lines.length > 1 ? ` (x${removed.lines.length})` : ''}</span>
@@ -1224,17 +1174,13 @@ function ComboOffer({ catalog, line, onAccept }: {
 /** Una promo (solo la ven los clientes con cuenta; el descuento se aplica solo en Tu pedido). */
 function OfferCard({ o }: { o: Offer }) {
   return (
-    <div className="mt-4 flex items-center gap-4 rounded-3xl bg-[var(--accent)] p-5 text-[var(--on-accent)]">
+    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-bold tracking-[.12em] opacity-70">SOLO CLIENTES</span>
-        <span className="mt-1 block titulo text-[1.45rem] leading-tight">{o.title}</span>
-        {o.body && <span className="mt-1 block text-sm font-semibold opacity-80">{o.body}</span>}
+        <span className="block font-bold leading-snug">{o.title}</span>
+        {o.body && <span className="block text-sm text-paper/70">{o.body}</span>}
+        <span className="mt-1 block text-xs text-paper/55">Solo para vos · se descuenta en Tu pedido</span>
       </span>
-      {o.percent > 0 && (
-        <span className="grid size-20 shrink-0 place-items-center rounded-full bg-[var(--on-accent)] text-center font-display text-[var(--accent)]">
-          <span className="leading-none"><span className="block text-2xl font-black">{o.percent}%</span><span className="text-xs font-bold">OFF</span></span>
-        </span>
-      )}
+      {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
     </div>
   )
 }
@@ -1487,7 +1433,7 @@ function SwipeRow({ children, label, onDelete, onTap }: { children: ReactNode; l
         onPointerUp={onUp}
         onPointerCancel={() => { start.current = null; setDragging(false); setDx(0) }}
         style={{ transform: `translateX(${dx}px)`, touchAction: 'pan-y' }}
-        className={`relative cursor-pointer rounded-2xl bg-card p-3.5 ring-1 ring-line select-none ${dragging ? '' : 'transition-transform duration-200'}`}
+        className={`relative cursor-pointer rounded-2xl bg-card px-4 py-4 ring-1 ring-line select-none ${dragging ? '' : 'transition-transform duration-200'}`}
       >
         {children}
       </div>
