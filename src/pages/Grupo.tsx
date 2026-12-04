@@ -458,14 +458,18 @@ function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onP
               <strong className="text-ink">Pagaste lo tuyo.</strong> A las {hhmm(group.closesAt)} sale para la cocina y lo retira {picker.name}.
             </p>
           )
+        ) : mine.host && !myItems.length ? (
+          <Link to={`/?grupo=${group.id}`} className="block w-full rounded-2xl bg-[var(--accent)] py-4 text-center font-bold text-[var(--on-accent)] shadow-lg">
+            Agregar lo mío
+          </Link>
         ) : mine.host ? (
           <div className="grid grid-cols-[auto_1fr] gap-2">
             <Link to={`/?grupo=${group.id}`} className="grid place-items-center rounded-2xl bg-card px-4 font-bold ring-1 ring-line" aria-label="Agregar lo mío">
               <Icon name="plus" className="size-5" />
             </Link>
-            <button onClick={onPicker} disabled={!group.items.length} className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--accent)] px-5 py-4 font-bold text-[var(--on-accent)] shadow-lg disabled:opacity-50">
-              <span>Elegir quién retira y pagar</span>
-              <span className="tabular-nums">{formatPrice(group.total)}</span>
+            <button onClick={onPicker} disabled={!group.items.length} className="flex items-center justify-between gap-2 rounded-2xl bg-[var(--accent)] px-4 py-4 font-bold text-[var(--on-accent)] shadow-lg disabled:opacity-50">
+              <span className="whitespace-nowrap text-left">Elegir quién retira y pagar</span>
+              <span className="whitespace-nowrap tabular-nums">{formatPrice(group.total)}</span>
             </button>
           </div>
         ) : (
