@@ -733,16 +733,14 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {!group && canGroup && (
         <button
           onClick={onCreateGroup}
-          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left ring-1 ring-[var(--accent)]/45 active:scale-[.99]"
+          className="mt-3 flex w-full items-center justify-center gap-2.5 rounded-full bg-card py-3.5 font-bold ring-1 ring-cream/20 active:scale-[.99]"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)]">
-            <Icon name="group" className="size-5" />
+          <span aria-hidden className="flex">
+            {[['J', 'bg-[var(--accent)]'], ['V', 'bg-[#f3ead8]'], ['M', 'bg-emerald-300']].map(([l, bg], i) => (
+              <span key={l} className={`grid size-7 place-items-center rounded-full text-xs font-bold text-[#0e0d0c] ring-2 ring-card ${bg} ${i ? '-ml-1.5' : ''}`}>{l}</span>
+            ))}
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block font-bold leading-tight">Pedido de grupo</span>
-            <span className="block text-sm leading-snug text-muted">Oficina, colegio: cada uno pide lo suyo</span>
-          </span>
-          <Icon name="next" className="size-5 shrink-0 text-muted" />
+          Pedir en grupo
         </button>
       )}
 
