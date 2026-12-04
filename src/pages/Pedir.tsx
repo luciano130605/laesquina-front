@@ -954,7 +954,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             {inGroup ? 'Cuando estén todos, el organizador envía el pedido y paga el total.'
               : needsLogin ? 'Para pedir desde afuera del local necesitás tu cuenta. Si estás en el local, escaneá el QR.'
               : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
-              : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora con Mercado Pago.')
+              : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora.')
               : viaMp ? 'Lo pagas ahora y pasas a retirar.' : 'Te damos un número y lo abonás en la caja.'}
             {!inGroup && account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
           </p>
