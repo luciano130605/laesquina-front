@@ -88,6 +88,26 @@ public/
 
 Front y API comparten dominio (`*.lucianodelapena.com`), así que la cookie de sesión `SameSite=Lax` funciona sin cookies de terceros.
 
+## Velocidad en los celulares (Speed Insights)
+
+**Panel:** https://vercel.com/luciano-de-la-penas-projects/laesquina-front/speed-insights
+
+La app manda, desde el celular de cada cliente, cuánto tardó en abrir y en responder (`<SpeedInsights />` en `src/main.tsx`). No guarda datos personales.
+
+**Cómo leerlo (mini tutorial):**
+
+1. Entrá al link de arriba y arriba a la izquierda elegí **Mobile** (casi todos piden desde el celular) y **Production**.
+2. Mirá el puntaje general (**Real Experience Score**): más de **90** está bien; entre 50 y 90, mejorable; menos de 50, lento.
+3. Abajo, en **Routes**, ves cada pantalla: `/` es el menú, `/pedido/[id]` el comprobante. La que más importa es `/`.
+4. Los números que más pesan:
+   - **LCP** (cuánto tarda en verse lo principal): bueno si es menos de **2,5 s**.
+   - **INP** (cuánto tarda en reaccionar al tocar): bueno si es menos de **200 ms**.
+   - **CLS** (si la pantalla "salta" mientras carga): bueno si es menos de **0,1**.
+   - **TTFB** (cuánto tarda el servidor en responder): bueno si es menos de **0,8 s**.
+5. Cambiá el período arriba a la derecha (por ejemplo **Last 7 Days**) para comparar antes y después de un cambio.
+
+Los datos aparecen recién cuando entran clientes (pueden tardar un rato). Si no ves nada, abrí la app desde el celular en `https://laesquina.lucianodelapena.com` y navegá un poco. En el plan gratis de Vercel hay un límite de eventos por mes: alcanza de sobra para el local.
+
 ## Código compartido
 
 `src/shared/` es igual en el back. Si cambiás algo, copialo:
