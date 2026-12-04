@@ -19,7 +19,7 @@ import Select from '../components/Select'
 import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
-import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey, saveGroupHost } from '../lib/keys'
+import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey } from '../lib/keys'
 import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
 import { bestRewardLine, discountsFor, type CustomerMe, type Discount, type Offer } from '../lib/loyalty'
 import Sellos from '../components/Sellos'
@@ -82,6 +82,8 @@ export default function Pedir() {
   const [group, setGroup] = useState<GroupOrder | null>(null)
   const [catalog, setCatalog] = useState<Catalog | null | undefined>(undefined)
   const me = useCustomer()
+  // En un grupo, el premio y la promo corren si entró al grupo con su cuenta.
+  const groupLinked = !!groupId && !!me && !!group?.members.find((m) => m.id === groupMe(groupId)?.memberId)?.linked
   // ?qr=1 → lo abrió escaneando el QR del local. Si no, está pidiendo a distancia
   // (solo con cuenta y pagando con Mercado Pago).
   const [remote] = useState(() => {
@@ -147,20 +149,18 @@ export default function Pedir() {
     setView((v) => (v.name === 'welcome' ? { name: 'home' } : v))
   }, [me, groupId])
   useEffect(() => {
-    if (groupId) store.getGroup(groupId).then(setGroup).catch(() => {})
-  }, [groupId])
+    if (!groupId) return
+    // Para sumar lo suyo primero hay que estar en el grupo (nombre y clave).
+    if (!groupMe(groupId)) { nav(`/grupo/${groupId}`, { replace: true }); return }
+    store.getGroup(groupId).then((g) => {
+      setGroup(g)
+      const mine = g?.members.find((m) => m.id === groupMe(groupId)?.memberId)
+      if (mine) { setName(mine.name); setView((v) => (v.name === 'welcome' ? { name: 'home' } : v)) }
+    }).catch(() => {})
+  }, [groupId, nav])
 
-  /** Arma un pedido de grupo y va a la página para compartir el link. */
-  async function createGroup() {
-    setError(null)
-    try {
-      const g = await store.createGroup(name)
-      saveGroupHost(g.id, g.hostToken)
-      nav(`/grupo/${g.id}`)
-    } catch (e) {
-      setNotice((e as Error).message)
-    }
-  }
+  /** Armar un pedido de grupo: elegir hora y cómo pagan. */
+  const createGroup = () => nav('/grupo/nuevo')
   // El armado pone su propio título (paso actual).
   useTitle(catalog && view.name !== 'builder' ? (view.name === 'review' ? `Tu pedido · ${catalog.shop.name}` : catalog.shop.name) : null)
   useEffect(() => { window.scrollTo(0, 0) }, [view.name])
@@ -299,7 +299,7 @@ export default function Pedir() {
 
   /** El premio va en el sánguche donde más descuenta. */
   function withReward(lines: CartLine[]): CartLine[] {
-    if (!catalog || !me?.rewards || !useReward || groupId) return lines
+    if (!catalog || !me?.rewards || !useReward || (groupId && !groupLinked)) return lines
     const best = bestRewardLine(catalog, lines)
     return lines.map((l) => (l.type !== 'product' && l === best ? { ...l, reward: true } : l))
   }
@@ -314,7 +314,9 @@ export default function Pedir() {
     if (groupId) {
       // Pedido de grupo: lo mío se suma al grupo; el organizador envía todo junto.
       try {
-        await store.addToGroup(groupId, { memberId: groupMe(groupId).memberId, who: name.trim(), lines: cart })
+        const gm = groupMe(groupId)
+        if (!gm) { nav(`/grupo/${groupId}`); return }
+        await store.addToGroup(groupId, gm, withReward(cart))
         setCart([])
         sessionStorage.removeItem(storeKey)
         nav(`/grupo/${groupId}`)
@@ -477,9 +479,9 @@ export default function Pedir() {
           onProductQty={setProductQty}
           onConfirm={confirm}
           inGroup={!!groupId}
-          account={groupId ? null : {
+          account={groupId && !groupLinked ? null : {
             me: me ?? null,
-            remote,
+            remote: remote && !groupId,
             useReward,
             setUseReward,
             discounts: (() => {
@@ -613,6 +615,8 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
 }) {
   const [added, setAdded] = useState<string | null>(null)
   const [sheet, setSheet] = useState<Preset | null>(null)
+  // Los grupos se retiran más tarde y se pagan con Mercado Pago.
+  const canGroup = !catalog.shop.setupPending && !!catalog.shop.scheduling?.enabled && !!catalog.shop.mercadoPago
   const optionById = useMemo(() => new Map(catalog.options.map((o) => [o.id, o])), [catalog])
   const presetOk = (p: Preset) =>
     p.optionIds.every((id) => optionById.get(id)?.available) && !validateSandwich(catalog.groups, catalog.options, p.optionIds)
@@ -678,7 +682,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           className="mt-4 flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-on-primary"
         >
           <span className="min-w-0 flex-1 text-sm leading-tight">
-            Estás sumando lo tuyo al <strong>pedido de </strong>
+            Estás sumando lo tuyo al <strong>pedido de {group.host}</strong>
           </span>
           <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Ver grupo</span>
         </Link>
@@ -724,6 +728,22 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         <p className="mt-5 rounded-2xl bg-card p-4 text-sm text-muted ring-1 ring-line">
           Hoy no se puede armar un sánguche: falta algún ingrediente obligatorio. Preguntá en la caja.
         </p>
+      )}
+
+      {!group && canGroup && (
+        <button
+          onClick={onCreateGroup}
+          className="mt-3 flex w-full items-center gap-3 rounded-2xl bg-card px-4 py-3.5 text-left ring-1 ring-[var(--accent)]/45 active:scale-[.99]"
+        >
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--accent)] text-[var(--on-accent)]">
+            <Icon name="group" className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold leading-tight">Pedido de grupo</span>
+            <span className="block text-sm leading-snug text-muted">Oficina, colegio: cada uno pide lo suyo</span>
+          </span>
+          <Icon name="next" className="size-5 shrink-0 text-muted" />
+        </button>
       )}
 
       {tabs.length > 0 && (
@@ -819,21 +839,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         />
       )}
 
-      {!group && (
-        <section className="mt-9 rounded-3xl bg-card p-5 ring-1 ring-line" aria-labelledby="grupo">
-          <div className="flex items-start gap-3">
-            <div>
-              <h2 id="grupo" className="titulo text-lg">¿Piden varios?</h2>
-              <p className="mt-1 text-sm text-muted">
-                Pasás un link, cada uno suma lo suyo desde su celu, pagás todo y va uno a retirar.
-              </p>
-            </div>
-          </div>
-          <button onClick={onCreateGroup} className="mt-4 w-full rounded-2xl bg-primary py-3.5 font-bold text-on-primary active:scale-[.99]">
-            Armar pedido de grupo
-          </button>
-        </section>
-      )}
+
 
       
 
@@ -951,12 +957,12 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             <span className="whitespace-nowrap tabular-nums">{formatPrice(toPay)}</span>
           </button>
           <p className="mt-2 text-center text-xs text-muted">
-            {inGroup ? 'Cuando estén todos, el organizador envía el pedido y paga el total.'
+            {inGroup ? 'Se suma a tu parte del grupo. Después, en el grupo, lo pagás.'
               : needsLogin ? 'Para pedir desde afuera del local necesitás tu cuenta. Si estás en el local, escaneá el QR.'
               : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
               : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora.')
               : viaMp ? 'Lo pagas ahora y pasas a retirar.' : 'Te damos un número y lo abonás en la caja.'}
-            {!inGroup && account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
+            {account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
           </p>
         </>
       }
@@ -1093,16 +1099,16 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
 
       {timing && <TimingFields t={timing} />}
 
-      <div className="mt-4 grid gap-3">
+      {!inGroup && <div className="mt-4 grid gap-3">
         <label className="block">
-          <span className="text-sm font-semibold">{inGroup ? 'Tu nombre (así sabe cada uno qué es suyo)' : 'A nombre de'}</span>
+          <span className="text-sm font-semibold">A nombre de</span>
           <input
             value={name}
             onChange={(e) => onName(e.target.value.slice(0, 40))}
             className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base font-semibold outline-none focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
           />
         </label>
-        {!inGroup && <label className="block">
+        <label className="block">
           <span className="text-sm font-semibold">¿Alguna aclaración?</span>
           <input
             value={note}
@@ -1110,8 +1116,8 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
             placeholder="Alergias, cortalo al medio, bien tostado…"
             className="mt-1 w-full rounded-xl border border-line bg-card px-3 py-2.5 text-base outline-none placeholder:text-muted/70 focus:border-ink/50 focus:bg-card focus:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-ink)_8%,transparent)]"
           />
-        </label>}
-      </div>
+        </label>
+      </div>}
     </Screen>
   )
 }

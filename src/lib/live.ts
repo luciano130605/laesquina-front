@@ -9,8 +9,8 @@ import { API_URL } from './store'
  * la cuenta del cliente ("cuenta") llega con los datos adentro (sellos, premio, promos). Si se corta, se reconecta sola (con espera creciente) y mientras
  * tanto las pantallas consultan cada pocos segundos.
  */
-export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta'
-const EVENTS = new Set<string>(['changed', 'catalog', 'team', 'promos', 'customers', 'cuenta'])
+export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta' | 'grupo'
+const EVENTS = new Set<string>(['changed', 'catalog', 'team', 'promos', 'customers', 'cuenta', 'grupo'])
 
 /** ws(s)://… de la API. Con `/api` relativo, usa el mismo dominio de la página (sirve por túnel). */
 const WS_URL = API_URL.startsWith('/')
