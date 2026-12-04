@@ -348,6 +348,18 @@ function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onP
       <Cabecera shop={catalog.shop} title={mine.host ? 'Tu pedido de grupo' : `Pedido de ${group.hostName}`} group={group} />
       <main className="flex-1 px-5 pb-48">
         <Compartir group={group} shop={catalog.shop} />
+
+        <section className="mt-3 flex items-center gap-3 rounded-2xl bg-[var(--accent)] px-4 py-3.5 text-[var(--on-accent)]" aria-label="Quién lo retira">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-[#0e0d0c] font-display text-lg font-extrabold text-[var(--accent)]">{picker.name.charAt(0).toUpperCase()}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold uppercase tracking-widest opacity-70">Lo retira</p>
+            <p className="truncate titulo text-[1.35rem]">{picker.name}{picker.id === mine.id && <span className="font-sans text-sm font-semibold normal-case tracking-normal opacity-70"> (vos)</span>}</p>
+          </div>
+          {mine.host && (
+            <button onClick={onPicker} className="shrink-0 rounded-full bg-[#0e0d0c] px-3.5 py-2 text-sm font-bold text-[var(--accent)]">Cambiar</button>
+          )}
+        </section>
+
         {error && <p role="alert" className={`mt-4 ${ERR}`}>{error}</p>}
 
         <ul className="mt-5 space-y-3">
@@ -411,16 +423,10 @@ function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onP
           {each
             ? `Lo que no esté pago a las ${hhmm(group.closesAt)} sale del pedido.`
             : `${host.name} paga todo antes de las ${hhmm(group.closesAt)}; si no, no sale.`}
-          {' '}Lo retira <strong className="text-ink">{picker.name}</strong>.
         </p>
 
         {mine.host && (
           <div className="mt-6 grid gap-3 text-center text-sm">
-            {each && (
-              <button onClick={onPicker} className="font-semibold underline underline-offset-4">
-                Cambiar quién lo retira
-              </button>
-            )}
             <button onClick={onCancel} className="font-semibold text-red-400 underline underline-offset-4">Cancelar el pedido de grupo</button>
           </div>
         )}
@@ -622,7 +628,14 @@ function Listo({ group, picker, mine, busy, onPickup }: { group: GroupOrder; pic
   return (
     <div className="flex flex-1 flex-col bg-[var(--accent)] px-6 pt-14 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-[var(--on-accent)]" role="status" aria-live="polite">
       <p className="titulo text-[3rem] leading-none">¡Listo!</p>
-      <p className="mt-2 font-semibold">{iAmPicker ? 'Pasá a retirarlo' : `Lo retira ${picker.name}`}</p>
+      {iAmPicker ? (
+        <p className="mt-3 titulo text-2xl">Pasá a retirarlo</p>
+      ) : (
+        <div className="mt-4">
+          <p className="text-xs font-bold uppercase tracking-widest opacity-70">Lo retira</p>
+          <p className="titulo text-[2.2rem] leading-none">{picker.name}</p>
+        </div>
+      )}
       <div className="mx-auto mt-8 rounded-[2rem] bg-[#1d1a17] px-10 pt-5 pb-7 text-[var(--accent)]">
         <p className="text-xs font-bold uppercase tracking-[.25em] text-[#f6efe2]/70">Número</p>
         <p className="font-display text-[6.5rem] leading-none font-extrabold tabular-nums">{group.order?.number}</p>
