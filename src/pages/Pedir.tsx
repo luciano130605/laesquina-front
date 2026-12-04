@@ -393,6 +393,11 @@ export default function Pedir() {
             setView({ name: 'builder', presetId: preset?.id ?? null, optionIds: preset?.optionIds ?? [], editKey: null })
           }
           onAddPreset={(p) => addSandwich(p.id, p.optionIds, null)}
+          onAddPresetCombo={(p, combo, productId) => {
+            const productIds = comboProductIds(catalog, combo)
+            productIds[0] = productId
+            setCart((c) => [...c, { type: 'combo', key: newKey(), comboId: combo.id, presetId: p.id, optionIds: p.optionIds, productIds }])
+          }}
           onAddCombo={addCombo}
           onProductQty={setProductQty}
           onRename={() => {
@@ -587,7 +592,7 @@ function ActiveBanner({ order }: { order: PublicOrder }) {
 
 // ---------------------------------------------------------------------------
 
-function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup, me }: {
+function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPreset, onAddPresetCombo, onAddCombo, onProductQty, onRename, a11y, onA11y, group, onCreateGroup, me }: {
   catalog: Catalog
   me: CustomerMe | null
   group: { id: string; host: string } | null
@@ -601,15 +606,27 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
   active: PublicOrder | null
   onBuild: (preset: Preset | null) => void
   onAddPreset: (p: Preset) => void
+  onAddPresetCombo: (p: Preset, c: Combo, productId: string) => void
   onAddCombo: (c: Combo) => void
   onProductQty: (productId: string, qty: number) => void
   onRename: () => void
 }) {
   const [added, setAdded] = useState<string | null>(null)
+  const [sheet, setSheet] = useState<Preset | null>(null)
   const optionById = useMemo(() => new Map(catalog.options.map((o) => [o.id, o])), [catalog])
+  const presetOk = (p: Preset) =>
+    p.optionIds.every((id) => optionById.get(id)?.available) && !validateSandwich(catalog.groups, catalog.options, p.optionIds)
   const presets = catalog.presets.filter((p) => p.available)
   const combos = catalog.combos.filter((c) => c.available && catalog.presets.some((p) => p.id === c.presetId))
   const products = catalog.products.filter((p) => p.available)
+  // Combos, Sánguches y Bebidas: tres pestañas (solo las que tienen algo).
+  const tabs = ([
+    { id: 'combos', label: 'Combos', count: combos.length },
+    { id: 'sang', label: 'Sánguches', count: presets.length },
+    { id: 'beb', label: 'Bebidas', count: products.length },
+  ] as const).filter((t) => t.count > 0)
+  const [tabPick, setTab] = useState<'combos' | 'sang' | 'beb'>('combos')
+  const tab = tabs.some((t) => t.id === tabPick) ? tabPick : tabs[0]?.id
 
   // "pan, fiambre, queso y toppings": sale de los pasos que cargó el dueño.
   const stepNames = catalog.groups
@@ -706,56 +723,24 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </p>
       )}
 
-      {combos.length > 0 && (
-        <section className="mt-7">
-          <h2 className="rotulo">Combos</h2>
-          <ul className="mt-3 space-y-3">
-            {combos.map((c) => {
-              const problem = comboProblem(catalog, c)
-              const regular = comboRegularPrice(catalog, c)
-              const saving = regular - c.price
-              return (
-                <li key={c.id} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-lg font-bold leading-tight">{c.name}</h3>
-                    <p className="mt-0.5 text-sm leading-snug text-muted">{comboOffer(catalog, c).join(' + ')}</p>
-                    <p className="mt-2 flex items-center gap-2">
-                      <span className="pastilla text-sm">{formatPrice(c.price)}</span>
-                      {saving > 0 && <span className="text-xs tabular-nums text-muted line-through">{formatPrice(regular)}</span>}
-                    </p>
-                    {problem && <p className="mt-2 text-sm font-medium text-amber-700">{problem}</p>}
-                  </div>
-                  <AddButton added={added === c.id} disabled={!!problem} label={`Agregar ${c.name}`} onClick={() => { onAddCombo(c); setAdded(c.id) }} />
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
-
       {presets.length > 0 && (
         <section className="mt-7">
-          <h2 className="rotulo">De la casa</h2>
-          <ul className="mt-3 space-y-3">
+          <h2 className="rotulo">Los más pedidos</h2>
+          <ul className="-mx-5 mt-3 flex snap-x scroll-px-5 gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
             {presets.map((p) => {
-              const missing = p.optionIds.map((id) => optionById.get(id)).filter((o) => !o || !o.available)
-              const canAdd = missing.length === 0 && !validateSandwich(catalog.groups, catalog.options, p.optionIds)
+              const ok = presetOk(p)
               return (
-                <li key={p.id} className="flex items-center gap-3 rounded-2xl bg-card p-4 ring-1 ring-line">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-display text-lg font-bold leading-tight">{p.name}</h3>
-                    <p className="mt-0.5 text-sm leading-snug text-muted">{p.description}</p>
-                    {!canAdd && missing.length > 0 && (
-                      <p className="mt-2 text-sm font-medium text-amber-700">
-                        Hoy no hay {missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.
-                      </p>
-                    )}
-                    <p className="mt-2 flex items-center gap-3">
-                      <span className="pastilla text-sm">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
-                      <button onClick={() => onBuild(p)} className="text-sm font-semibold text-muted underline underline-offset-4">Modificar</button>
-                    </p>
-                  </div>
-                  <AddButton added={added === p.id} disabled={!canAdd} label={`Agregar ${p.name}`} onClick={() => { onAddPreset(p); setAdded(p.id) }} />
+                <li key={p.id} className="w-36 shrink-0 snap-start">
+                  <button onClick={() => setSheet(p)} disabled={!ok} className="block w-full text-left disabled:opacity-40">
+                    <span className="relative block">
+                      <ItemArt kind="sandwich" seed={p.id} className="h-28 rounded-2xl" />
+                      <span className="absolute right-2 bottom-2 grid size-8 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-lg">
+                        <Icon name="plus" className="size-4" strokeWidth={2.4} />
+                      </span>
+                    </span>
+                    <span className="mt-2 block truncate text-sm font-semibold">{p.name}</span>
+                    <span className="block text-sm tabular-nums text-muted">{formatPrice(sandwichPrice(catalog, p.optionIds))}</span>
+                  </button>
                 </li>
               )
             })}
@@ -763,25 +748,102 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </section>
       )}
 
-      {products.length > 0 && (
-        <section className="mt-7">
-          <h2 className="rotulo">Bebidas</h2>
-          <ul className="mt-3 divide-y divide-line rounded-2xl bg-card ring-1 ring-line">
-            {products.map((p) => {
-              const qty = cart.find((l) => l.type === 'product' && l.productId === p.id)
-              const n = qty?.type === 'product' ? qty.qty : 0
+      {tabs.length > 0 && (
+        <section className="mt-6">
+          <div role="tablist" aria-label="Menú" className="sticky top-0 z-10 -mx-5 flex gap-1 border-b border-line bg-paper/95 px-5 backdrop-blur">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`flex flex-1 items-center justify-center gap-1.5 border-b-[3px] py-3.5 font-semibold transition ${tab === t.id ? 'border-[var(--accent)] text-ink' : 'border-transparent text-muted'}`}
+              >
+                {t.label}
+                <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold ${tab === t.id ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'bg-card text-muted'}`}>{t.count}</span>
+              </button>
+            ))}
+          </div>
+
+          <ul role="tabpanel" className="divide-y divide-line">
+            {tab === 'combos' && combos.map((c) => {
+              const problem = comboProblem(catalog, c)
+              const regular = comboRegularPrice(catalog, c)
               return (
-                <li key={p.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={c.id}>
+                  <MenuRow
+                    title={c.name}
+                    text={comboOffer(catalog, c).join(' + ')}
+                    price={c.price}
+                    before={regular > c.price ? regular : null}
+                    warn={problem}
+                    art={<ItemArt kind="combo" seed={c.id} className="size-24 rounded-2xl" />}
+                    added={added === c.id}
+                    disabled={!!problem}
+                    onAdd={() => { onAddCombo(c); setAdded(c.id) }}
+                  />
+                </li>
+              )
+            })}
+            {tab === 'sang' && presets.map((p) => {
+              const missing = p.optionIds.map((id) => optionById.get(id)).filter((o) => !o || !o.available)
+              const premium = p.optionIds.some((id) => (optionById.get(id)?.price ?? 0) > 0)
+              return (
+                <li key={p.id}>
+                  <MenuRow
+                    title={p.name}
+                    tag={premium ? 'Premium' : null}
+                    text={p.description}
+                    price={sandwichPrice(catalog, p.optionIds)}
+                    warn={missing.length ? `Hoy no hay ${missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.` : null}
+                    art={<ItemArt kind="sandwich" seed={p.id} className="size-24 rounded-2xl" />}
+                    added={added === p.id}
+                    disabled={!presetOk(p)}
+                    onOpen={() => (presetOk(p) ? setSheet(p) : onBuild(p))}
+                    onAdd={() => { onAddPreset(p); setAdded(p.id) }}
+                  />
+                </li>
+              )
+            })}
+            {tab === 'beb' && products.map((p) => {
+              const line = cart.find((l) => l.type === 'product' && l.productId === p.id)
+              const n = line?.type === 'product' ? line.qty : 0
+              return (
+                <li key={p.id} className="flex items-center gap-4 py-4">
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium">{p.name}</p>
-                    <p className="text-sm tabular-nums text-muted">{formatPrice(p.price)}</p>
+                    <p className="font-display text-lg font-bold leading-tight">{p.name}</p>
+                    <p className="mt-1.5 font-semibold tabular-nums">{formatPrice(p.price)}</p>
                   </div>
-                  <Stepper value={n} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                  <div className="relative">
+                    <ItemArt kind="drink" seed={p.id} className="size-24 rounded-2xl" />
+                    <span className="absolute -right-2 -bottom-2">
+                      {n > 0
+                        ? <Qty value={n} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                        : <RoundAdd added={false} disabled={false} label={`Agregar ${p.name}`} onClick={() => onProductQty(p.id, 1)} />}
+                    </span>
+                  </div>
                 </li>
               )
             })}
           </ul>
         </section>
+      )}
+
+      {sheet && (
+        <PresetSheet
+          catalog={catalog}
+          preset={sheet}
+          onClose={() => setSheet(null)}
+          onCustomize={() => { setSheet(null); onBuild(sheet) }}
+          onAdd={(qty, combo, productId) => {
+            for (let i = 0; i < qty; i++) {
+              if (combo && productId) onAddPresetCombo(sheet, combo, productId)
+              else onAddPreset(sheet)
+            }
+            setAdded(sheet.id)
+            setSheet(null)
+          }}
+        />
       )}
 
       {!group && (
@@ -1043,6 +1105,31 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
           )}
           {groups.length > 0 && <p className="mt-2 text-center text-xs text-muted">Tocá un producto para cambiarlo · deslizalo para quitarlo</p>}
 
+          {(() => {
+            // ¿Algo más? Las bebidas que todavía no están en el pedido.
+            const more = catalog.products.filter((p) => p.available && !cart.some((l) => l.type === 'product' && l.productId === p.id))
+            if (!more.length) return null
+            return (
+              <section className="mt-5" aria-label="¿Algo más?">
+                <h3 className="font-semibold">¿Algo más?</h3>
+                <ul className="-mx-5 mt-2 flex gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+                  {more.map((p) => (
+                    <li key={p.id} className="w-32 shrink-0 rounded-2xl bg-card p-2 ring-1 ring-line">
+                      <ItemArt kind="drink" seed={p.id} className="h-16 rounded-xl" />
+                      <p className="mt-1.5 truncate text-sm font-semibold">{p.name}</p>
+                      <p className="flex items-center justify-between text-sm tabular-nums">
+                        {formatPrice(p.price)}
+                        <button onClick={() => onProductQty(p.id, 1)} aria-label={`Sumar ${p.name}`} className="grid size-7 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
+                          <Icon name="plus" className="size-3.5" strokeWidth={2.4} />
+                        </button>
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )
+          })()}
+
           {removed && (
             <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
               <span className="min-w-0 truncate">Sacaste {removed.label}{removed.lines.length > 1 ? ` (x${removed.lines.length})` : ''}</span>
@@ -1082,22 +1169,6 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
 }
 
 // ---------------------------------------------------------------------------
-
-function Stepper({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
-  if (value === 0)
-    return (
-      <button onClick={() => onChange(1)} aria-label={`Agregar ${label}`} className="grid size-9 place-items-center rounded-full bg-primary text-on-primary">
-        <Icon name="plus" />
-      </button>
-    )
-  return (
-    <div className="flex items-center gap-1 rounded-full bg-ink/5 p-0.5">
-      <button onClick={() => onChange(value - 1)} aria-label={`Quitar un ${label}`} className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-line"><Icon name="minus" /></button>
-      <span className="w-6 text-center font-semibold tabular-nums" aria-live="polite">{value}</span>
-      <button onClick={() => onChange(Math.min(20, value + 1))} aria-label={`Sumar un ${label}`} className="grid size-8 place-items-center rounded-full bg-primary text-on-primary"><Icon name="plus" /></button>
-    </div>
-  )
-}
 
 function BottomBar({ children }: { children: ReactNode }) {
   return (
@@ -1153,13 +1224,17 @@ function ComboOffer({ catalog, line, onAccept }: {
 /** Una promo (solo la ven los clientes con cuenta; el descuento se aplica solo en Tu pedido). */
 function OfferCard({ o }: { o: Offer }) {
   return (
-    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
+    <div className="mt-4 flex items-center gap-4 rounded-3xl bg-[var(--accent)] p-5 text-[var(--on-accent)]">
       <span className="min-w-0 flex-1">
-        <span className="block font-bold leading-snug">{o.title}</span>
-        {o.body && <span className="block text-sm text-paper/70">{o.body}</span>}
-        <span className="mt-1 block text-xs text-paper/55">Solo para vos · se descuenta en Tu pedido</span>
+        <span className="block text-[11px] font-bold tracking-[.12em] opacity-70">SOLO CLIENTES</span>
+        <span className="mt-1 block titulo text-[1.45rem] leading-tight">{o.title}</span>
+        {o.body && <span className="mt-1 block text-sm font-semibold opacity-80">{o.body}</span>}
       </span>
-      {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
+      {o.percent > 0 && (
+        <span className="grid size-20 shrink-0 place-items-center rounded-full bg-[var(--on-accent)] text-center font-display text-[var(--accent)]">
+          <span className="leading-none"><span className="block text-2xl font-black">{o.percent}%</span><span className="text-xs font-bold">OFF</span></span>
+        </span>
+      )}
     </div>
   )
 }
@@ -1212,19 +1287,136 @@ function RewardAndDiscounts({ account, catalog, cart }: {
   )
 }
 
-/** "+" redondo para agregar al pedido; muestra un tilde un momento al agregar. */
-function AddButton({ added, disabled, label, onClick }: { added: boolean; disabled: boolean; label: string; onClick: () => void }) {
+/**
+ * Dibujo de cada producto (hasta que el local cargue fotos): fondo de color con el sánguche,
+ * el combo (sánguche + bebida) o la bebida. El color sale del id, así cada uno es distinto.
+ */
+const ART_BG = ['#3a2a1c', '#2c2a1a', '#33231f', '#262b22', '#2d2620']
+function ItemArt({ kind, seed, className = '' }: { kind: 'sandwich' | 'combo' | 'drink'; seed: string; className?: string }) {
+  const bg = ART_BG[[...seed].reduce((a, ch) => a + ch.charCodeAt(0), 0) % ART_BG.length]
+  return (
+    <span className={`relative grid place-items-center overflow-hidden ${className}`} style={{ background: `radial-gradient(circle at 30% 25%, ${bg}, #161412)` }} aria-hidden>
+      {kind === 'drink'
+        ? <Icon name="drink" className="size-1/2 text-[var(--accent)]" strokeWidth={1.6} />
+        : <SandwichArt className="w-[78%]" />}
+      {kind === 'combo' && (
+        <span className="absolute right-1.5 bottom-1.5 grid size-[38%] place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[#161412]">
+          <Icon name="drink" className="size-1/2" strokeWidth={2} />
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** Renglón del menú: texto a la izquierda, dibujo a la derecha con el "+" encima (como las apps de delivery). */
+function MenuRow({ title, tag, text, price, before, warn, art, added, disabled, onAdd, onOpen }: {
+  title: string; tag?: string | null; text: string; price: number; before?: number | null; warn?: string | null
+  art: ReactNode; added: boolean; disabled: boolean; onAdd: () => void; onOpen?: () => void
+}) {
+  return (
+    <div className="flex items-start gap-4 py-4">
+      <button onClick={onOpen ?? (disabled ? undefined : onAdd)} className="min-w-0 flex-1 text-left">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-display text-lg font-bold leading-tight">{title}</span>
+          {tag && <span className="rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">{tag}</span>}
+        </span>
+        {text && <span className="mt-1 line-clamp-2 block text-sm leading-snug text-muted">{text}</span>}
+        <span className="mt-2 flex items-center gap-2">
+          <span className="font-semibold tabular-nums">{formatPrice(price)}</span>
+          {before ? <span className="text-xs tabular-nums text-muted line-through">{formatPrice(before)}</span> : null}
+        </span>
+        {warn && <span className="mt-2 block text-sm font-medium text-amber-500">{warn}</span>}
+      </button>
+      <span className="relative shrink-0">
+        {art}
+        <span className="absolute -right-2 -bottom-2"><RoundAdd added={added} disabled={disabled} label={`Agregar ${title}`} onClick={onAdd} /></span>
+      </span>
+    </div>
+  )
+}
+
+/** Hoja de un sánguche de la casa: ¿lo hacés combo?, cambiarle ingredientes y cuántos. */
+function PresetSheet({ catalog, preset, onClose, onCustomize, onAdd }: {
+  catalog: Catalog; preset: Preset; onClose: () => void; onCustomize: () => void
+  onAdd: (qty: number, combo: Combo | null, productId: string | null) => void
+}) {
+  const [qty, setQty] = useState(1)
+  const [drink, setDrink] = useState<string | null>(null)
+  const base = sandwichPrice(catalog, preset.optionIds)
+  const combo = comboForSandwich(catalog, preset.optionIds)
+  const choices = combo ? comboChoices(catalog, combo.productIds[0]).filter((p) => p.available) : []
+  const price = combo && drink ? combo.price : base
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={preset.name}>
+      <button className="absolute inset-0 bg-black/60" onClick={onClose} aria-label="Cerrar" />
+      <div className="relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[1.75rem] bg-paper pb-28 text-ink">
+        <div className="relative">
+          <ItemArt kind={drink ? 'combo' : 'sandwich'} seed={preset.id} className="h-48 w-full" />
+          <button onClick={onClose} aria-label="Cerrar" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/60 text-cream">
+            <Icon name="x" className="size-5" />
+          </button>
+        </div>
+        <div className="px-5 pt-4">
+          <h2 className="titulo text-2xl">{preset.name}</h2>
+          {preset.description && <p className="mt-1 text-sm text-muted">{preset.description}</p>}
+          <p className="mt-1 text-lg font-semibold tabular-nums">{formatPrice(base)}</p>
+
+          {combo && choices.length > 0 && (
+            <fieldset className="mt-4">
+              <legend className="-mx-5 flex w-[calc(100%+2.5rem)] justify-between bg-card px-5 py-2.5 text-sm font-semibold">
+                ¿Lo hacés combo? <span className="font-normal text-muted">Opcional</span>
+              </legend>
+              {[null, ...choices.map((p) => p.id)].map((id) => {
+                const p = id ? catalog.products.find((x) => x.id === id) : null
+                const on = drink === id
+                return (
+                  <label key={id ?? 'solo'} className="flex cursor-pointer items-center gap-3 border-b border-line py-3.5">
+                    <input type="radio" name="combo" className="sr-only" checked={on} onChange={() => setDrink(id)} />
+                    <span className={`grid size-5 shrink-0 place-items-center rounded-full border-2 ${on ? 'border-[var(--accent)]' : 'border-muted'}`}>
+                      {on && <span className="size-2.5 rounded-full bg-[var(--accent)]" />}
+                    </span>
+                    <span className="flex-1">{p ? `Con ${p.name.toLowerCase()}` : 'Solo el sánguche'}</span>
+                    {p && <span className="text-sm tabular-nums text-muted">+ {formatPrice(combo.price - base)}</span>}
+                  </label>
+                )
+              })}
+            </fieldset>
+          )}
+
+          <button onClick={onCustomize} className="mt-4 inline-flex items-center gap-2 py-2 font-semibold text-[var(--accent)]">
+            <Icon name="edit" className="size-4" /> Cambiarle ingredientes
+          </button>
+        </div>
+        <div className="fixed inset-x-0 bottom-0 mx-auto flex max-w-md items-center gap-3 bg-gradient-to-t from-paper via-paper to-transparent px-5 pt-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <Qty value={qty} onChange={(v) => setQty(Math.max(1, v))} label={preset.name} />
+          <button onClick={() => onAdd(qty, drink ? combo : null, drink)} className="flex-1 rounded-2xl bg-[var(--accent)] py-4 font-bold text-[var(--on-accent)] active:scale-[.99]">
+            Agregar · {formatPrice(price * qty)}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** "+" redondo chico, encima del dibujo (como en las apps de delivery). */
+function RoundAdd({ added, disabled, label, onClick }: { added: boolean; disabled: boolean; label: string; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className={`grid size-11 shrink-0 place-items-center rounded-2xl text-2xl font-black transition active:scale-90 disabled:opacity-30 ${added ? 'bg-primary text-on-primary' : 'bg-[var(--accent)] text-[var(--on-accent)]'}`}
+      className={`grid size-10 place-items-center rounded-full shadow-[0_6px_14px_-6px_rgba(0,0,0,.8)] ring-[3px] ring-paper transition active:scale-90 disabled:opacity-30 ${added ? 'bg-primary text-on-primary' : 'bg-[var(--accent)] text-[var(--on-accent)]'}`}
     >
-      {added ? <span className="text-base">✓</span> : '+'}
+      <Icon name={added ? 'check' : 'plus'} className="size-5" strokeWidth={2.4} />
     </button>
   )
 }
+
 
 /**
  * Junta las líneas iguales en un renglón con cantidad (los sánguches y combos se guardan uno
