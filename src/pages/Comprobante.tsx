@@ -610,7 +610,6 @@ function Pantalla({ order, children, bottom, className = '' }: { order: PublicOr
 }
 
 function Pagado({ order, notify, onContinue }: { order: PublicOrder; notify: ReactNode; onContinue: () => void }) {
-  const later = order.pickupAt ? pickupLong(order.pickupAt) : null
   return (
     <Pantalla
       order={order}
