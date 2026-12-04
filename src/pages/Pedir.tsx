@@ -704,17 +704,21 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {canBuild ? (
         <button
           onClick={() => onBuild(null)}
-          className="mt-5 block w-full rounded-3xl bg-[var(--accent)] px-5 pt-6 pb-5 text-center text-[var(--on-accent)] active:scale-[.99]"
+          className="mt-5 flex w-full items-center gap-4 rounded-3xl bg-[var(--accent)] p-4 text-left text-[var(--on-accent)] active:scale-[.99]"
         >
-          <SandwichArt className="mx-auto w-36" />
-          <span className="mt-3 block titulo text-[1.7rem] leading-tight">Armalo a tu gusto</span>
-          {stepNames.length > 0 && (
-            <span className="mt-1 block text-sm font-medium opacity-75">
-              Elegís {stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0]}
+          <span className="grid size-28 shrink-0 place-items-center rounded-2xl bg-[var(--on-accent)]">
+            <SandwichArt className="w-24" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block titulo text-[1.35rem] leading-tight">Armalo a tu gusto</span>
+            {stepNames.length > 0 && (
+              <span className="mt-1 block text-sm font-medium leading-snug opacity-75">
+                Elegís {stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0]}
+              </span>
+            )}
+            <span className="mt-3 inline-block rounded-full bg-[var(--on-accent)] px-4 py-2 text-sm font-bold whitespace-nowrap text-[var(--accent)]">
+              Empezar desde {formatPrice(minPrice)}
             </span>
-          )}
-          <span className="mt-4 block rounded-2xl bg-[var(--on-accent)] py-3.5 text-base font-bold text-[var(--accent)]">
-            Empezar desde {formatPrice(minPrice)}
           </span>
         </button>
       ) : (
@@ -752,7 +756,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                     price={c.price}
                     before={regular > c.price ? regular : null}
                     warn={problem}
-                    art={<ItemArt kind="combo" seed={c.id} className="size-24 rounded-2xl" />}
                     added={added === c.id}
                     disabled={!!problem}
                     onAdd={() => { onAddCombo(c); setAdded(c.id) }}
@@ -771,7 +774,6 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                     text={p.description}
                     price={sandwichPrice(catalog, p.optionIds)}
                     warn={missing.length ? `Hoy no hay ${missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.` : null}
-                    art={<ItemArt kind="sandwich" seed={p.id} className="size-24 rounded-2xl" />}
                     added={added === p.id}
                     disabled={!presetOk(p)}
                     onOpen={() => (presetOk(p) ? setSheet(p) : onBuild(p))}
@@ -789,14 +791,11 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                     <p className="font-display text-lg font-bold leading-tight">{p.name}</p>
                     <p className="mt-1.5 font-semibold tabular-nums">{formatPrice(p.price)}</p>
                   </div>
-                  <div className="relative">
-                    <ItemArt kind="drink" seed={p.id} className="size-24 rounded-2xl" />
-                    <span className="absolute -right-2 -bottom-2">
-                      {n > 0
-                        ? <Qty value={n} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
-                        : <RoundAdd added={false} disabled={false} label={`Agregar ${p.name}`} onClick={() => onProductQty(p.id, 1)} />}
-                    </span>
-                  </div>
+                  <span className="shrink-0">
+                    {n > 0
+                      ? <Qty value={n} onChange={(v) => onProductQty(p.id, v)} label={p.name} />
+                      : <RoundAdd added={false} disabled={false} label={`Agregar ${p.name}`} onClick={() => onProductQty(p.id, 1)} />}
+                  </span>
                 </li>
               )
             })}
@@ -1237,30 +1236,12 @@ function RewardAndDiscounts({ account, catalog, cart }: {
  * Dibujo de cada producto (hasta que el local cargue fotos): fondo de color con el sánguche,
  * el combo (sánguche + bebida) o la bebida. El color sale del id, así cada uno es distinto.
  */
-const ART_BG = ['#3a2a1c', '#2c2a1a', '#33231f', '#262b22', '#2d2620']
-function ItemArt({ kind, seed, className = '' }: { kind: 'sandwich' | 'combo' | 'drink'; seed: string; className?: string }) {
-  const bg = ART_BG[[...seed].reduce((a, ch) => a + ch.charCodeAt(0), 0) % ART_BG.length]
-  return (
-    <span className={`relative grid place-items-center overflow-hidden ${className}`} style={{ background: `radial-gradient(circle at 30% 25%, ${bg}, #161412)` }} aria-hidden>
-      {kind === 'drink'
-        ? <Icon name="drink" className="size-1/2 text-[var(--accent)]" strokeWidth={1.6} />
-        : <SandwichArt className="w-[78%]" />}
-      {kind === 'combo' && (
-        <span className="absolute right-1.5 bottom-1.5 grid size-[38%] place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] ring-2 ring-[#161412]">
-          <Icon name="drink" className="size-1/2" strokeWidth={2} />
-        </span>
-      )}
-    </span>
-  )
-}
-
-/** Renglón del menú: texto a la izquierda, dibujo a la derecha con el "+" encima (como las apps de delivery). */
-function MenuRow({ title, tag, text, price, before, warn, art, added, disabled, onAdd, onOpen }: {
+function MenuRow({ title, tag, text, price, before, warn, added, disabled, onAdd, onOpen }: {
   title: string; tag?: string | null; text: string; price: number; before?: number | null; warn?: string | null
-  art: ReactNode; added: boolean; disabled: boolean; onAdd: () => void; onOpen?: () => void
+  added: boolean; disabled: boolean; onAdd: () => void; onOpen?: () => void
 }) {
   return (
-    <div className="flex items-start gap-4 py-4">
+    <div className="flex items-center gap-4 py-4">
       <button onClick={onOpen ?? (disabled ? undefined : onAdd)} className="min-w-0 flex-1 text-left">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-display text-lg font-bold leading-tight">{title}</span>
@@ -1273,10 +1254,7 @@ function MenuRow({ title, tag, text, price, before, warn, art, added, disabled, 
         </span>
         {warn && <span className="mt-2 block text-sm font-medium text-amber-500">{warn}</span>}
       </button>
-      <span className="relative shrink-0">
-        {art}
-        <span className="absolute -right-2 -bottom-2"><RoundAdd added={added} disabled={disabled} label={`Agregar ${title}`} onClick={onAdd} /></span>
-      </span>
+      <span className="shrink-0"><RoundAdd added={added} disabled={disabled} label={`Agregar ${title}`} onClick={onAdd} /></span>
     </div>
   )
 }
@@ -1301,9 +1279,8 @@ function PresetSheet({ catalog, preset, onClose, onCustomize, onAdd }: {
     <div className="fixed inset-0 z-50 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={preset.name}>
       <button className="absolute inset-0 bg-black/60" onClick={onClose} aria-label="Cerrar" />
       <div className="relative max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[1.75rem] bg-paper pb-28 text-ink">
-        <div className="relative">
-          <ItemArt kind={drink ? 'combo' : 'sandwich'} seed={preset.id} className="h-48 w-full" />
-          <button onClick={onClose} aria-label="Cerrar" className="absolute top-3 right-3 grid size-10 place-items-center rounded-full bg-black/60 text-cream">
+        <div className="flex justify-end px-3 pt-3">
+          <button onClick={onClose} aria-label="Cerrar" className="grid size-10 place-items-center rounded-full bg-card text-ink ring-1 ring-line">
             <Icon name="x" className="size-5" />
           </button>
         </div>
