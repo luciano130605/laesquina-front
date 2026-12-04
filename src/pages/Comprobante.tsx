@@ -619,7 +619,6 @@ function Pagado({ order, notify, onContinue }: { order: PublicOrder; notify: Rea
       <div className="flex flex-1 flex-col justify-center py-6 text-center" role="status" aria-live="polite">
         <span className="mx-auto grid size-24 place-items-center rounded-full bg-emerald-600 text-5xl font-black text-white animate-pop">✓</span>
         <p className="mt-6 titulo text-[2rem]">Pagado</p>
-        <p className="mt-1 text-muted">{later ? `Lo retirás ${later}` : 'Ya está en la cocina'}</p>
         <p className="mt-6 font-display text-[7rem] leading-none font-extrabold tabular-nums text-[var(--accent)]">{order.number}</p>
         <p className="mt-1 text-sm text-muted">Tu número · {order.customerName}</p>
         <div className="text-left">{notify}</div>
@@ -763,7 +762,6 @@ function PorPagar({ order, minsLeft, mpState, error, cancelling, onCancel, onCan
           >
             <span className="whitespace-nowrap">{mpState === 'checking' ? 'Revisando tu pago…' : busy ? 'Abriendo Mercado Pago…' : 'O pagalo ya con Mercado Pago'}</span>
           </button>
-          <p className="mt-1.5 text-center text-xs text-muted">Con Mercado Pago pasa directo a la cocina</p>
         </>
       ) : (
         <Link to="/" className="block text-center text-sm font-semibold text-muted underline underline-offset-4">Hacer otro pedido</Link>

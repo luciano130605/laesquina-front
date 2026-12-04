@@ -664,7 +664,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         </div>
         <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
         <p className="mt-1 text-cream/65">
-          ¿Qué te armamos hoy? · {me
+          {me
             ? <Link to="/cuenta" className="underline underline-offset-4">Mi cuenta</Link>
             : <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>}
         </p>
@@ -677,9 +677,8 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           to={`/grupo/${group.id}`}
           className="mt-4 flex items-center gap-3 rounded-2xl bg-primary px-4 py-3 text-on-primary"
         >
-          <Icon name="group" className="size-5 shrink-0" />
           <span className="min-w-0 flex-1 text-sm leading-tight">
-            Estás sumando lo tuyo al <strong>pedido de grupo de {group.host}</strong>
+            Estás sumando lo tuyo al <strong>pedido de </strong>
           </span>
           <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Ver grupo</span>
         </Link>
@@ -696,7 +695,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
             <Icon name="repeat" className="size-4" strokeWidth={2} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">Lo mismo que la otra vez</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">Lo mismo de la última vez</span>
           <span className="shrink-0 text-sm font-semibold tabular-nums">{formatPrice(repeat.total)}</span>
         </button>
       )}
@@ -770,7 +769,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
                 <li key={p.id}>
                   <MenuRow
                     title={p.name}
-                    tag={premium ? 'Premium' : null}
+                    tag={premium ? null : null}
                     text={p.description}
                     price={sandwichPrice(catalog, p.optionIds)}
                     warn={missing.length ? `Hoy no hay ${missing.map((o) => o?.name ?? 'un ingrediente').join(', ')}. Podés modificarlo.` : null}
@@ -826,7 +825,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
             <div>
               <h2 id="grupo" className="titulo text-lg">¿Piden varios?</h2>
               <p className="mt-1 text-sm text-muted">
-                ¿Pide la oficina? Pasás un link, cada uno suma lo suyo desde su celu, vos pagás todo y va uno a retirar.
+                Pasás un link, cada uno suma lo suyo desde su celu, pagás todo y va uno a retirar.
               </p>
             </div>
           </div>
@@ -956,7 +955,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               : needsLogin ? 'Para pedir desde afuera del local necesitás tu cuenta. Si estás en el local, escaneá el QR.'
               : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
               : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora con Mercado Pago.')
-              : viaMp ? 'Lo pagás ahora y pasa directo a la cocina.' : 'Te damos un número y lo abonás en la caja.'}
+              : viaMp ? 'Lo pagas ahora y pasas a retirar.' : 'Te damos un número y lo abonás en la caja.'}
             {!inGroup && account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
           </p>
         </>
