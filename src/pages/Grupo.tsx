@@ -6,7 +6,7 @@ import { Icon } from '../components/ui'
 import { useCustomer } from '../lib/cuenta'
 import { formatPrice, hhmm } from '../lib/format'
 import { usePolling, useTitle } from '../lib/hooks'
-import { NAME_KEY, groupMe, saveGroupMe, type GroupMe } from '../lib/keys'
+import { NAME_KEY, groupMe, lastOrderKey, saveGroupMe, type GroupMe } from '../lib/keys'
 import { useLive } from '../lib/live'
 import { enableAccountPush } from '../lib/notify'
 import { lineTotal } from '../lib/pricing'
@@ -66,6 +66,12 @@ export default function Grupo() {
   useTitle(group ? `Pedido de ${group.hostName}` : 'Pedido de grupo')
 
   const mine = group?.members.find((m) => m.id === me?.memberId) ?? null
+
+  // El que retira: el pedido es suyo también (le aparece en el menú como "Tu pedido").
+  const pickerOrder = group?.status === 'sent' && group.orderId && mine && group.pickerId === mine.id ? group.orderId : null
+  useEffect(() => {
+    if (pickerOrder) try { localStorage.setItem(lastOrderKey(), pickerOrder) } catch { /* sin espacio */ }
+  }, [pickerOrder])
 
   // Si entró con su cuenta después de sumarse, lo suyo pasa a sumar sellos.
   const linking = useRef(false)
@@ -622,6 +628,11 @@ function Comprobante({ catalog, group, picker, mine }: { catalog: Catalog; group
       {mine.paid && mine.stamps > 0 && (
         <p className="mt-2 text-sm text-muted">Te sumó {mine.stamps} {mine.stamps === 1 ? 'sello' : 'sellos'}.</p>
       )}
+      {iAmPicker && group.orderId && (
+        <Link to={`/pedido/${group.orderId}`} className="mt-6 block rounded-2xl bg-[var(--accent)] py-4 text-center font-bold text-[var(--on-accent)]">
+          Ver comprobante del pedido
+        </Link>
+      )}
       <Link to="/" className="mt-8 block text-center text-sm font-semibold underline underline-offset-4">Volver al menú</Link>
     </main>
   )
@@ -646,6 +657,9 @@ function Listo({ group, picker, mine, busy, onPickup }: { group: GroupOrder; pic
       </div>
       <p className="mt-6 text-sm opacity-80">En la tele sale como <strong>{group.order?.number} · {picker.name}</strong>.</p>
       <div className="mt-auto pt-8">
+        {iAmPicker && group.orderId && (
+          <Link to={`/pedido/${group.orderId}`} className="mb-3 block text-sm font-bold underline underline-offset-4">Ver comprobante del pedido</Link>
+        )}
         {iAmPicker ? (
           <button onClick={onPickup} disabled={busy} className="w-full rounded-2xl bg-[#1d1a17] py-4 font-bold text-[var(--accent)] disabled:opacity-60">Ya lo retiré</button>
         ) : (
