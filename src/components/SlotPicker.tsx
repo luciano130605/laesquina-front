@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react'
+import { useLive } from '../lib/live'
 import { store } from '../lib/store'
 import type { SlotsAnswer } from '../lib/types'
 import Select from './Select'
 
 /**
  * Elegir cuándo retirarlo: el día (hoy, mañana o cualquier otro) y la hora.
- * Los horarios salen del horario del local; se refrescan cada minuto.
+ * Los horarios salen del horario del local (días y horas en que abre). Se actualizan en vivo por
+ * WebSocket cuando el dueño cambia el horario o se llena un horario; si no hay conexión, cada minuto.
  */
 export default function SlotPicker({ value, onChange }: { value: string | null; onChange: (at: string | null) => void }) {
   const [day, setDay] = useState<string | undefined>(undefined)
   const [data, setData] = useState<SlotsAnswer | null>(null)
   const [error, setError] = useState<string | null>(null)
+
+  const [tick, setTick] = useState(0)
+  // Cambió el horario del local (catalog) o entraron pedidos que ocupan horarios (changed).
+  const live = useLive(() => setTick((n) => n + 1), ['catalog', 'changed'])
 
   useEffect(() => {
     let alive = true
@@ -19,9 +25,10 @@ export default function SlotPicker({ value, onChange }: { value: string | null; 
         .then((a) => { if (alive) { setData(a); setError(null) } })
         .catch((e) => alive && setError((e as Error).message))
     load()
-    const t = setInterval(load, 60_000)
+    // La hora avanza igual: cada minuto se sacan los horarios que ya pasaron.
+    const t = setInterval(load, live ? 60_000 : 30_000)
     return () => { alive = false; clearInterval(t) }
-  }, [day])
+  }, [day, tick, live])
 
   // Si el horario elegido dejó de estar (pasó la hora, cambió el día), se borra la elección.
   useEffect(() => {
