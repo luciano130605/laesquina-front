@@ -12,6 +12,17 @@ export default defineConfig(({ mode }) => {
   const api = env.API_PROXY_TARGET || 'http://localhost:3000'
   return {
     plugins: [react(), tailwindcss()],
+    build: {
+      rolldownOptions: {
+        output: {
+          // React y el router cambian poco: van aparte, así después de cada deploy
+          // el celular vuelve a bajar solo lo nuestro (lo de React queda guardado).
+          codeSplitting: {
+            groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/ }],
+          },
+        },
+      },
+    },
     // host: true → se puede abrir desde el celular con la IP de la compu (misma WiFi).
     server: {
       host: true,

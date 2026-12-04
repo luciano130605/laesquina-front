@@ -1,20 +1,28 @@
-import { useLayoutEffect } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
-import Admin from './pages/Admin'
 import ShopFavicon from './components/ShopFavicon'
 import DemoGate from './components/DemoGate'
 import PinGate from './components/PinGate'
-import Caja from './pages/Caja'
-import Cocina from './pages/Cocina'
-import Comprobante from './pages/Comprobante'
-import Grupo from './pages/Grupo'
-import Llamador from './pages/Llamador'
-import Login from './pages/Login'
 import Pedir from './pages/Pedir'
-import PagoPrueba from './pages/PagoPrueba'
-import Cuenta from './pages/Cuenta'
-import Entrar from './pages/Entrar'
-import Volve from './pages/Volve'
+
+/*
+ * Solo el menú (Pedir) viene en el primer archivo. El resto se baja cuando hace falta:
+ * el cliente no carga el panel, la caja ni la cocina.
+ */
+const loadComprobante = () => import('./pages/Comprobante')
+const loadCuenta = () => import('./pages/Cuenta')
+const loadEntrar = () => import('./pages/Entrar')
+const Comprobante = lazy(loadComprobante)
+const Cuenta = lazy(loadCuenta)
+const Entrar = lazy(loadEntrar)
+const Grupo = lazy(() => import('./pages/Grupo'))
+const Volve = lazy(() => import('./pages/Volve'))
+const PagoPrueba = lazy(() => import('./pages/PagoPrueba'))
+const Llamador = lazy(() => import('./pages/Llamador'))
+const Login = lazy(() => import('./pages/Login'))
+const Admin = lazy(() => import('./pages/Admin'))
+const Caja = lazy(() => import('./pages/Caja'))
+const Cocina = lazy(() => import('./pages/Cocina'))
 
 /** Pantallas del cliente: van con los colores de la carta (negro y amarillo). */
 const CLIENT = /^\/($|pedido\/|grupo\/|pago-prueba\/|cuenta|entrar|volve\/)/
@@ -27,12 +35,34 @@ function CartaTheme() {
   return null
 }
 
+/** Con el menú ya abierto, en un rato libre baja lo que el cliente usa después (el comprobante y la cuenta). */
+function PrefetchClient() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    if (!CLIENT.test(pathname)) return
+    const run = () => { void loadComprobante(); void loadCuenta(); void loadEntrar() }
+    // Safari no tiene requestIdleCallback.
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(run, { timeout: 4000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(run, 2500)
+    return () => clearTimeout(id)
+  }, [pathname])
+  return null
+}
+
+/** Mientras baja una pantalla: fondo vacío del mismo color, sin saltos. */
+const Loading = () => <div className="min-h-dvh" aria-busy="true" />
+
 export default function App() {
   return (
     <BrowserRouter>
       <CartaTheme />
       <ShopFavicon />
       <DemoGate />
+      <PrefetchClient />
+      <Suspense fallback={<Loading />}>
       <Routes>
         {/* Cliente (lo abre el QR) */}
         <Route path="/" element={<Pedir />} />
@@ -57,6 +87,7 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   )
 }
