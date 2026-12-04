@@ -21,12 +21,17 @@ export function setCustomer(me: CustomerMe | null) {
 }
 
 /**
- * En vivo: cuando cambian sus sellos o su premio (lo cobraron en la caja, se lo sumaron a mano)
- * o las promos, la cuenta se recarga sola. Una sola escucha para todas las pantallas.
+ * En vivo por WebSocket: cuando cambian sus sellos o su premio (lo cobraron en la caja, se lo
+ * sumaron a mano) o las promos, el servidor manda la cuenta entera y se actualiza al instante,
+ * sin volver a pedirla. Al reconectar (o si un aviso viene sin datos) se pide una vez a la API.
+ * Una sola escucha para todas las pantallas.
  */
 let stopLive: (() => void) | null = null
 function listenLive() {
-  stopLive ??= onLive(['cuenta', 'promos'], () => { void reloadCustomer() })
+  stopLive ??= onLive(['cuenta'], (type, data) => {
+    if (type === 'cuenta' && data && 'me' in data) setCustomer((data.me as CustomerMe | null) ?? null)
+    else void reloadCustomer()
+  })
 }
 
 export function reloadCustomer() {

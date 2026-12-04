@@ -5,8 +5,8 @@ import { API_URL } from './store'
  * Tiempo real con el WebSocket de la API (/ws).
  *
  * Hay UNA sola conexión por pestaña, compartida por todas las pantallas. El servidor
- * manda avisos sin datos ("changed", "catalog", "team") y cada pantalla vuelve a pedir
- * lo suyo a la API. Si se corta, se reconecta sola (con espera creciente) y mientras
+ * manda avisos ("changed", "catalog", "team") y cada pantalla vuelve a pedir lo suyo a la API;
+ * la cuenta del cliente ("cuenta") llega con los datos adentro (sellos, premio, promos). Si se corta, se reconecta sola (con espera creciente) y mientras
  * tanto las pantallas consultan cada pocos segundos.
  */
 export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta'
@@ -17,7 +17,7 @@ const WS_URL = API_URL.startsWith('/')
   ? `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${API_URL}/ws`
   : `${API_URL.replace(/^http/, 'ws')}/ws`
 
-type Listener = (type: LiveEvent | 'reconnect') => void
+type Listener = (type: LiveEvent | 'reconnect', data?: Record<string, unknown>) => void
 const listeners = new Set<Listener>()
 const statusListeners = new Set<(up: boolean) => void>()
 
@@ -44,8 +44,8 @@ function connect() {
   }
   sock.onmessage = (e) => {
     try {
-      const { type } = JSON.parse(String(e.data)) as { type: string }
-      if (EVENTS.has(type)) listeners.forEach((l) => l(type as LiveEvent))
+      const { type, ...data } = JSON.parse(String(e.data)) as { type: string } & Record<string, unknown>
+      if (EVENTS.has(type)) listeners.forEach((l) => l(type as LiveEvent, data))
     } catch { /* mensaje raro: se ignora */ }
   }
   sock.onclose = () => {
@@ -86,14 +86,17 @@ export function reconnectLive() {
   connect()
 }
 
-/** Como `useLive`, pero fuera de React (para datos compartidos por varias pantallas). Devuelve cómo dejar de escuchar. */
-export function onLive(events: LiveEvent[], cb: () => void) {
+/**
+ * Como `useLive`, pero fuera de React (para datos compartidos por varias pantallas). Devuelve cómo dejar de escuchar.
+ * `cb` recibe el tipo de aviso y los datos que vinieron con él (por ejemplo la cuenta en "cuenta").
+ */
+export function onLive(events: LiveEvent[], cb: (type: LiveEvent | 'reconnect', data?: Record<string, unknown>) => void) {
   const wanted = new Set(events)
   let debounce: ReturnType<typeof setTimeout> | undefined
-  const listener: Listener = (type) => {
+  const listener: Listener = (type, data) => {
     if (type !== 'reconnect' && !wanted.has(type)) return
     clearTimeout(debounce)
-    debounce = setTimeout(cb, 120)
+    debounce = setTimeout(() => cb(type, data), 120)
   }
   listeners.add(listener)
   connect()
