@@ -737,7 +737,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         >
           <span aria-hidden className="flex">
             {[['J', 'bg-[var(--accent)]'], ['V', 'bg-[#f3ead8]'], ['M', 'bg-emerald-300']].map(([l, bg], i) => (
-              <span key={l} className={`grid size-[26px] place-items-center rounded-full text-[13px] font-bold text-[#0e0d0c] ring-[2.5px] ring-[#0e0d0c] ${bg} ${i ? '-ml-[9px]' : ''}`}>{l}</span>
+              <span key={l} className={`grid size-[26px] place-items-center rounded-full font-display text-[13px] font-extrabold text-[#0e0d0c] ring-[2.5px] ring-[#0e0d0c] ${bg} ${i ? '-ml-[9px]' : ''}`}>{l}</span>
             ))}
           </span>
           Pedir en grupo
