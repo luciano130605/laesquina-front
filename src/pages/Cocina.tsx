@@ -7,7 +7,7 @@ import { useNow, useTitle } from '../lib/hooks'
 import { useStaff } from '../lib/useStaff'
 import { closingTime, nextOpening } from '../lib/hours'
 import { dayKeyAR, hhmm, pickupShort } from '../lib/format'
-import { startBy } from '../lib/types'
+import { isForLater, startBy } from '../lib/types'
 import { prepSummary } from '../lib/prep'
 import { Icon } from '../components/ui'
 import PassSheet from '../components/PassSheet'
@@ -22,6 +22,8 @@ const ALL = 'todas'
  * Pantalla oscura para la cocina. Solo pedidos ya cobrados, repartidos en una
  * casilla por persona (el más viejo primero). Cada uno puede pasar un pedido a otro.
  */
+const LATER_KEY = 'le-cocina-para-despues'
+
 export default function Cocina() {
   const { shop, orders, cooks, error, setStatus, assign, toggleCook } = useStaff()
   const now = useNow(20_000)
@@ -35,6 +37,12 @@ export default function Cocina() {
   const [tablet, setTablet] = useState(() => {
     const saved = localStorage.getItem(TABLET_KEY)
     return saved === null ? isTouch() : saved === '1'
+  })
+  // Los pedidos para después (de grupo o de una persona) se pueden achicar a una fila chiquita.
+  const [showLater, setShowLater] = useState(() => localStorage.getItem(LATER_KEY) !== 'chicos')
+  const toggleLater = () => setShowLater((v) => {
+    try { localStorage.setItem(LATER_KEY, v ? 'chicos' : 'grandes') } catch { /* sin espacio */ }
+    return !v
   })
   const [undo, setUndo] = useState<Order | null>(null)
   const [teamOpen] = useState(false)
@@ -143,7 +151,15 @@ export default function Cocina() {
     .filter((o) => o.status === 'ready' && (!me || o.cookId === me.id))
     .sort((a, b) => (b.readyAt ?? '').localeCompare(a.readyAt ?? ''))
     .slice(0, 6)
-  const shownOrders = shown.flatMap((c) => c.orders)
+  const prepMinutes = shop.scheduling?.prepMinutes ?? 20
+  const visibleColumns = shown.map((c) => ({ ...c, orders: showLater ? c.orders : c.orders.filter((o) => !isForLater(o, prepMinutes, now)) }))
+  const laterCount = shown.reduce((n, c) => n + c.orders.filter((o) => isForLater(o, prepMinutes, now)).length, 0) + otherDays.length
+  const shownOrders = visibleColumns.flatMap((c) => c.orders)
+  // Achicados: hoy más tarde y otros días, en filas chiquitas por horario.
+  const small = showLater ? [] : [
+    ...shown.flatMap((c) => c.orders.filter((o) => isForLater(o, prepMinutes, now))),
+    ...otherDays,
+  ].sort((a, b) => (a.pickupAt ?? '').localeCompare(b.pickupAt ?? ''))
 
   return (
     <div style={accentVars(shop.accent)} className="flex min-h-dvh flex-col bg-kitchen text-white">
@@ -223,11 +239,16 @@ export default function Cocina() {
         <main className={tablet ? 'p-4 sm:p-5' : 'p-5'}>
           {tablet && shownOrders.length > 0 && (
             <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-white/90">
-              Deslizá un pedido hacia la derecha para marcarlo listo
+              Deslizá un pedido: a la derecha, listo; a la izquierda, lo pasás
             </p>
           )}
+          {laterCount > 0 && (
+            <button onClick={toggleLater} aria-pressed={!showLater} className={`mb-4 rounded-xl bg-white/10 px-4 font-semibold text-white hover:bg-white/15 ${tablet ? 'py-3 text-base' : 'py-2 text-sm'}`}>
+              {showLater ? 'Achicar' : 'Agrandar'} pedidos para después ({laterCount})
+            </button>
+          )}
           <div className={`grid items-start gap-4 ${shown.length > 1 ? (tablet ? '[grid-template-columns:repeat(auto-fit,minmax(340px,1fr))]' : '[grid-template-columns:repeat(auto-fit,minmax(290px,1fr))]') : ''}`}>
-            {shown.map((col) => {
+            {visibleColumns.map((col) => {
               const sandwiches = col.orders.reduce((n, o) => n + sandwichCount(o.lines), 0)
               return (
                 <section key={col.id} aria-label={`Casilla de ${col.name}`} className="min-w-0 rounded-3xl bg-white/[.04] p-3 ring-1 ring-white/10">
@@ -247,7 +268,18 @@ export default function Cocina() {
                     <ul className="space-y-3">
                       {col.orders.map((o) => (
                         <li key={o.id}>
-                          <SwipeToDone enabled={tablet} onDone={() => markReady(o)}>
+                          <SwipeToDone
+                            enabled={tablet}
+                            onDone={() => markReady(o)}
+                            onPass={() => {
+                              if (me && col.id === UNASSIGNED) return pass(o, me.id)
+                              const other = onlyOther(o)
+                              if (other) pass(o, other.id)
+                              else setPassing(o)
+                            }}
+                            passLabel={me && col.id === UNASSIGNED ? 'Tomarlo' : onlyOther(o) ? `Pasar a ${onlyOther(o)!.name}` : 'Pasar a…'}
+                            passLeaves={!!(me && col.id === UNASSIGNED) || !!onlyOther(o)}
+                          >
                             <OrderCard
                               order={o}
                               mins={minutesSince(o.paidAt, now)}
@@ -272,7 +304,23 @@ export default function Cocina() {
             })}
           </div>
 
-          {otherDays.length > 0 && (
+          {small.length > 0 && (
+            <section className="mt-8">
+              <h2 className="text-sm font-semibold uppercase tracking-widest text-white/40">Para después</h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {small.map((o) => (
+                  <li key={o.id} className={`flex items-center gap-2 rounded-xl bg-white/5 px-3 ${tablet ? 'py-2 text-lg' : 'py-1.5'}`}>
+                    <span className="font-semibold text-cheese">{pickupShort(o.pickupAt!)}</span>
+                    <span className="font-bold tabular-nums">#{o.number}</span>
+                    <span className="text-white/60">{o.customerName} · {sandwichCount(o.lines)} {sandwichCount(o.lines) === 1 ? 'sánguche' : 'sánguches'}</span>
+                    {o.groupId && <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs font-semibold text-white/70">Grupo</span>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {showLater && otherDays.length > 0 && (
             <section className="mt-10">
               <h2 className="text-sm font-semibold uppercase tracking-widest text-white/40">Para otro día</h2>
               <ul className="mt-3 flex flex-wrap gap-2">
@@ -415,7 +463,19 @@ function OrderCard({ order: o, mins, tablet, quickTo, take = false, onReady, onP
  * Deslizar hacia la derecha para marcar listo. Detrás aparece "Listo" en verde.
  * El desplazamiento vertical sigue funcionando (para hacer scroll en la tablet).
  */
-function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: () => void; children: ReactNode }) {
+/**
+ * En la tablet: deslizar a la derecha marca listo; a la izquierda, lo pasa (a la otra
+ * persona, o abre a quién pasarlo si hay varias).
+ */
+function SwipeToDone({ enabled, onDone, onPass, passLabel, passLeaves, children }: {
+  enabled: boolean
+  onDone: () => void
+  onPass?: () => void
+  passLabel?: string
+  /** El pase es directo (sale de esta casilla); si no, abre a quién pasarlo y la tarjeta vuelve. */
+  passLeaves?: boolean
+  children: ReactNode
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const start = useRef<{ x: number; y: number; id: number; dragging: boolean } | null>(null)
   const [dx, setDx] = useState(0)
@@ -425,7 +485,7 @@ function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: 
 
   if (!enabled) return <>{children}</>
 
-  const progress = Math.min(1, dx / (width() * THRESHOLD))
+  const progress = Math.min(1, Math.abs(dx) / (width() * THRESHOLD))
 
   return (
     <div className="relative h-full touch-pan-y overflow-hidden rounded-2xl select-none">
@@ -436,6 +496,15 @@ function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: 
       >
         Listo
       </div>
+      {onPass && (
+        <div
+          aria-hidden
+          className="absolute inset-0 flex items-center justify-end rounded-2xl bg-sky-600 pr-8 text-right font-display text-3xl font-extrabold text-white"
+          style={{ opacity: dx < 0 ? 0.35 + 0.65 * progress : 0 }}
+        >
+          {passLabel ?? 'Pasar'}
+        </div>
+      )}
       <div
         ref={ref}
         className="relative h-full"
@@ -455,11 +524,11 @@ function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: 
           const ddy = e.clientY - s.y
           if (!s.dragging) {
             if (Math.abs(ddy) > 12 && Math.abs(ddy) > Math.abs(ddx)) { start.current = null; return } // es scroll
-            if (ddx < 10) return
+            if (ddx < 10 && !(onPass && ddx < -10)) return
             s.dragging = true
             ref.current?.setPointerCapture(e.pointerId)
           }
-          setDx(Math.max(0, ddx))
+          setDx(onPass ? ddx : Math.max(0, ddx))
         }}
         onPointerUp={() => {
           const s = start.current
@@ -469,6 +538,15 @@ function SwipeToDone({ enabled, onDone, children }: { enabled: boolean; onDone: 
             setLeaving(true)
             setDx(width() * 1.1)
             setTimeout(onDone, 180)
+          } else if (onPass && dx < -width() * THRESHOLD) {
+            if (passLeaves) {
+              setLeaving(true)
+              setDx(-width() * 1.1)
+              setTimeout(onPass, 180)
+            } else {
+              setDx(0)
+              onPass()
+            }
           } else {
             setDx(0)
           }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Catalog, Group } from '../lib/types'
-import { isModified, ruleLabel, sandwichPrice, validateSandwich } from '../lib/pricing'
+import { extraLabel, isModified, ruleLabel, sandwichPrice, validateSandwich } from '../lib/pricing'
 import { formatDelta, formatPrice } from '../lib/format'
 import { useTitle } from '../lib/hooks'
 import { Icon } from './ui'
@@ -135,6 +135,14 @@ export default function Builder({ catalog, initial, onCancel, onDone, note }: Pr
   const missing = Math.max(0, group.minSelect - chosenHere.length)
   // Con muchas opciones usamos dos columnas para que entren sin scrollear.
   const twoCols = options.length > 6
+  // Pasado lo que va sin cargo, cada uno suma el extra (ej. 2 toppings; el 3.º, +$1.000).
+  const extra = group.extraPrice && group.included ? group.extraPrice : 0
+  const pickedHere = ids.filter((id) => options.some((o) => o.id === id))
+  const deltaOf = (id: string, price: number) => {
+    if (!extra) return price
+    const at = pickedHere.indexOf(id)
+    return price + ((at === -1 ? pickedHere.length : at) >= group.included! ? extra : 0)
+  }
 
   function toggle(id: string) {
     if (ids.includes(id)) return setIds(ids.filter((x) => x !== id))
@@ -180,7 +188,10 @@ export default function Builder({ catalog, initial, onCancel, onDone, note }: Pr
         <span className="paso text-[1.1rem]">{step + 1}</span>
         <span className="titulo">{group.name}</span>
       </h1>
-      <p className={`mt-1.5 text-sm font-medium ${missing > 0 ? 'text-[var(--accent)]' : 'text-muted'}`}>{ruleLabel(group)}</p>
+      <p className={`mt-1.5 text-sm font-medium ${missing > 0 ? 'text-[var(--accent)]' : 'text-muted'}`}>
+        {ruleLabel(group)}
+        {extraLabel(group) && <span className="text-muted"> · {extraLabel(group)}</span>}
+      </p>
       <ul
         className={`mt-4 ${twoCols ? 'grid grid-cols-2 gap-2' : 'space-y-2'}`}
         role={single ? 'radiogroup' : 'group'}
@@ -211,13 +222,13 @@ export default function Builder({ catalog, initial, onCancel, onDone, note }: Pr
                   <span className={`block font-semibold ${twoCols ? 'text-[15px]' : 'text-base'}`}>{o.name}</span>
                   {twoCols && (
                     <span className={`block text-xs tabular-nums ${on ? 'text-[var(--accent)]' : 'text-muted'}`}>
-                      {!o.available ? 'Agotado' : formatDelta(o.price) || 'Sin cargo'}
+                      {!o.available ? 'Agotado' : formatDelta(deltaOf(o.id, o.price)) || 'Sin cargo'}
                     </span>
                   )}
                 </span>
                 {!twoCols && (
                   <span className={`text-sm tabular-nums ${on ? 'text-[var(--accent)]' : 'text-muted'}`}>
-                    {!o.available ? 'Agotado' : formatDelta(o.price)}
+                    {!o.available ? 'Agotado' : formatDelta(deltaOf(o.id, o.price))}
                   </span>
                 )}
               </button>

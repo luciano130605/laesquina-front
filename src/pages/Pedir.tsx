@@ -20,9 +20,11 @@ import { useNow, usePolling, useTitle } from '../lib/hooks'
 import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey } from '../lib/keys'
+import { REORDER_KEY } from '../lib/reorder'
 import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
-import { bestRewardLine, discountsFor, type CustomerMe, type Discount, type Offer } from '../lib/loyalty'
+import { bestRewardLine, discountsFor, type CustomerMe, type Discount } from '../lib/loyalty'
 import Sellos from '../components/Sellos'
+import Cupon from '../components/Cupon'
 import { Toggle } from '../components/ui'
 
 type View =
@@ -125,13 +127,13 @@ export default function Pedir() {
   }, [])
 
   // El menú se actualiza solo cuando el dueño cambia algo en el panel (WebSocket).
-  // Si el WebSocket no está, se revisa cada 20 s.
+  // Si el WebSocket se corta, se revisa cada 20 s hasta que vuelve.
   const reloadCatalog = async () => {
     const c = await store.getPublicCatalog()
     if (c) setCatalog(c)
   }
   const liveMenu = useLive(() => { reloadCatalog().catch(() => {}) }, ['catalog'])
-  usePolling(reloadCatalog, liveMenu ? 120_000 : 20_000, [])
+  usePolling(reloadCatalog, liveMenu ? 0 : 20_000, [])
 
   useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
   // Saca el ?qr=1 de la dirección (así, si comparte el link, no cuenta como "en el local").
@@ -142,6 +144,19 @@ export default function Pedir() {
     u.searchParams.delete('premio')
     history.replaceState(history.state, '', u.pathname + u.search)
   }, [params])
+  // ?repetir=1 (desde "Mis pedidos"): carga ese pedido en el carrito.
+  const reordered = useRef(false)
+  useEffect(() => {
+    if (!params.get('repetir') || !catalog || reordered.current) return
+    reordered.current = true
+    const saved = read<{ lines: CartLine[]; gone: string[] } | null>(localStorage, REORDER_KEY, null)
+    localStorage.removeItem(REORDER_KEY)
+    const u = new URL(location.href)
+    u.searchParams.delete('repetir')
+    history.replaceState(history.state, '', u.pathname + u.search)
+    if (saved?.lines?.length) repeatLines(saved.lines.map((l) => ({ ...l, key: newKey() })), saved.gone ?? [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params, catalog])
   // Con cuenta: el nombre es el de la cuenta, sin preguntar.
   useEffect(() => {
     if (!me || groupId) return
@@ -276,10 +291,16 @@ export default function Pedir() {
   }
 
   function repeatLast() {
-    if (!lastCart || !catalog) return
-    const { ok, gone } = stillAvailable(catalog, lastCart.lines)
+    if (lastCart) repeatLines(lastCart.lines)
+  }
+
+  /** Suma al carrito un pedido anterior (el último, o uno de "Mis pedidos") y va a revisarlo. */
+  function repeatLines(lines: CartLine[], missing: string[] = []) {
+    if (!catalog) return
+    const { ok, gone: unavailable } = stillAvailable(catalog, lines)
+    const gone = [...missing, ...unavailable]
     if (!ok.length) {
-      setNotice('Lo que pediste la última vez hoy no está disponible.')
+      setNotice('Lo que pediste esa vez hoy no está disponible.')
       return
     }
     setCart((c) => {
@@ -664,14 +685,26 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       <div className="deli-bg -mx-5 rounded-b-[2rem] px-5 pt-6 pb-7 text-cream">
         <div className="flex items-center justify-between gap-3">
           <Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[1.55rem]" />
-          <A11yToggle on={a11y} onToggle={onA11y} tone="dark" />
+          <div className="flex shrink-0 items-center gap-2">
+            <A11yToggle on={a11y} onToggle={onA11y} tone="dark" />
+            {me && (
+              <Link
+                to="/cuenta"
+                aria-label="Mi cuenta"
+                title="Mi cuenta"
+                className="grid size-9 place-items-center rounded-full text-white ring-1 ring-white/40"
+              >
+                <Icon name="user" className="size-[18px]" />
+              </Link>
+            )}
+          </div>
         </div>
         <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
-        <p className="mt-1 text-cream/65">
-          {me
-            ? <Link to="/cuenta" className="underline underline-offset-4">Mi cuenta</Link>
-            : <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>}
-        </p>
+        {!me && (
+          <p className="mt-1 text-cream/65">
+            <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
+          </p>
+        )}
       </div>
 
       {me && <AccountStrip me={me} />}
@@ -707,19 +740,18 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
       {canBuild ? (
         <button
           onClick={() => onBuild(null)}
-          className="mt-5 flex w-full items-center gap-4 rounded-3xl bg-[var(--accent)] p-4 text-left text-[var(--on-accent)] active:scale-[.99]"
+          className="relative mt-5 block w-full overflow-hidden rounded-3xl bg-[var(--accent)] p-5 text-left text-[var(--on-accent)] active:scale-[.99]"
         >
-          <span className="grid size-28 shrink-0 place-items-center rounded-2xl bg-[var(--on-accent)]">
-            <SandwichArt className="w-24" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block titulo text-[1.35rem] leading-tight">Armalo a tu gusto</span>
+          {/* El sánguche grande, inclinado, saliéndose por la derecha. */}
+          <SandwichArt className="pointer-events-none absolute top-1/2 -right-[17%] w-[58%] max-w-64 -translate-y-1/2 -rotate-[8deg]" />
+          <span className="relative block w-[56%]">
+            <span className="block titulo text-[1.45rem] leading-[1.02]">Armalo a tu gusto</span>
             {stepNames.length > 0 && (
-              <span className="mt-1 block text-sm font-medium leading-snug opacity-75">
-                Elegís {stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0]}
+              <span className="mt-1.5 block text-sm font-medium leading-snug opacity-75">
+                {(() => { const t = stepNames.length > 1 ? `${stepNames.slice(0, -1).join(', ')} y ${stepNames.at(-1)}` : stepNames[0]; return t.charAt(0).toUpperCase() + t.slice(1) })()}
               </span>
             )}
-            <span className="mt-3 inline-block rounded-full bg-[var(--on-accent)] px-4 py-2 text-sm font-bold whitespace-nowrap text-[var(--accent)]">
+            <span className="mt-3.5 inline-block rounded-full bg-[var(--on-accent)] px-4 py-2.5 text-sm font-bold whitespace-nowrap text-[var(--accent)]">
               Empezar desde {formatPrice(minPrice)}
             </span>
           </span>
@@ -819,6 +851,10 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           </ul>
         </section>
       )}
+
+      <p className="mt-10 text-center text-xs text-muted">
+        <Link to="/privacidad" className="underline underline-offset-4">Privacidad</Link>
+      </p>
 
       {sheet && (
         <PresetSheet
@@ -960,7 +996,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               : account?.remote ? 'Pedís a distancia: lo pagás ahora con Mercado Pago y lo retirás en el local (no hacemos envíos).'
               : timing?.later ? (pickupText ? `Lo pagás ahora y lo retirás ${pickupText}. La cocina lo tiene listo para esa hora.` : 'Elegí un horario y pagalo ahora.')
               : viaMp ? 'Lo pagas ahora y pasas a retirar.' : 'Te damos un número y lo abonás en la caja.'}
-            {account?.me && stamps > 0 && <> Te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
+            {account?.me && stamps > 0 && <> Al pagarlo, te suma {stamps} {stamps === 1 ? 'sello' : 'sellos'}.</>}
           </p>
         </>
       }
@@ -1134,15 +1170,39 @@ function Centered({ children }: { children: ReactNode }) {
   return <div className="grid min-h-dvh place-items-center px-8 text-center"><div>{children}</div></div>
 }
 
+/** Un sánguche de pan francés (flautita) con jamón, queso, tomate y lechuga. */
 function SandwichArt({ className = '' }: { className?: string }) {
   return (
     <svg viewBox="0 0 160 120" aria-hidden className={className}>
-      <path d="M14 58c0-26 30-40 66-40s66 14 66 40z" fill="#f6d29c" />
-      <g fill="#fff" opacity=".7"><ellipse cx="52" cy="36" rx="3" ry="1.6" /><ellipse cx="80" cy="30" rx="3" ry="1.6" /><ellipse cx="106" cy="38" rx="3" ry="1.6" /><ellipse cx="68" cy="44" rx="3" ry="1.6" /></g>
-      <path d="M8 64c10-6 18 6 28 0s18 6 28 0 18 6 28 0 18 6 28 0 18 6 30 0v8H8z" fill="#7cc04f" />
-      <rect x="10" y="72" width="140" height="10" rx="5" fill="#ffd34d" />
-      <rect x="12" y="82" width="136" height="11" rx="5" fill="#9b4318" />
-      <path d="M14 94h132c0 10-8 16-20 16H34c-12 0-20-6-20-16z" fill="#f6d29c" />
+      <defs>
+        <linearGradient id="sgTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e6a85c"/><stop offset=".6" stopColor="#cd8239"/><stop offset="1" stopColor="#a9632b"/></linearGradient>
+        <linearGradient id="sgBot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d1904a"/><stop offset="1" stopColor="#97541f"/></linearGradient>
+        <linearGradient id="sgHam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f5aaa6"/><stop offset="1" stopColor="#dc7a7c"/></linearGradient>
+      </defs>
+      <ellipse cx="80" cy="104" rx="64" ry="5" fill="#000" opacity=".28"/>
+      {/* pan de abajo */}
+      <path d="M14 78h132c2 0 3 2 2 4-3 10-14 18-28 18H40c-14 0-25-8-28-18-1-2 0-4 2-4z" fill="url(#sgBot)"/>
+      <path d="M16 78h128v3H16z" fill="#f3d9aa"/>
+      {/* lechuga */}
+      <rect x="11" y="75" width="138" height="6" rx="3" fill="#72b847"/>
+      <path d="M10 76c5-5 9 3 14-1s9 4 14 0 9 4 14 0 9 4 14 0 9 4 14 0 9 4 14 0 9 4 14 0 9 4 14 0 8 3 12 1v5H10z" fill="#72b847"/>
+      {/* tomate */}
+      <g fill="#e2432e"><rect x="20" y="68" width="36" height="8" rx="4"/><rect x="62" y="68" width="36" height="8" rx="4"/><rect x="104" y="68" width="36" height="8" rx="4"/></g>
+      <g fill="#f37e62"><rect x="25" y="70" width="26" height="2.6" rx="1.3"/><rect x="67" y="70" width="26" height="2.6" rx="1.3"/><rect x="109" y="70" width="26" height="2.6" rx="1.3"/></g>
+      {/* queso que cae por el borde */}
+      <path d="M16 60h128v5h-6l-5 8-5-8h-26l-6 9-6-9H60l-5 7-5-7H30l-4 6-4-6h-6z" fill="#f8cb47"/>
+      <g fill="#e2a923"><circle cx="44" cy="62.5" r="1.5"/><circle cx="80" cy="62" r="1.2"/><circle cx="114" cy="62.5" r="1.5"/></g>
+      {/* jamón doblado */}
+      <path d="M12 54c5-6 10 3 16-1s10 4 16 0 10 4 16 0 10 4 16 0 10 4 16 0 10 4 16 0 10 4 16 0 9 3 14 0v8H12z" fill="url(#sgHam)"/>
+      <path d="M16 54.5c5-3 9 2 14-.5s10 3 16 0 10 3 16 0 10 3 16 0 10 3 16 0 10 3 16 0 10 3 16 0" stroke="#fbd3cf" strokeWidth="1.2" fill="none"/>
+      {/* pan de arriba (flautita) con cortes */}
+      <path d="M10 49c0-17 28-29 70-29s70 12 70 29c0 2-2 4-4 4H14c-2 0-4-2-4-4z" fill="url(#sgTop)"/>
+      <path d="M18 51h124c-2-2-5-3-8-3H26c-3 0-6 1-8 3z" fill="#f3d9aa"/>
+      <g stroke="#f4cb8c" strokeWidth="3" strokeLinecap="round" fill="none">
+        <path d="M36 37c4-5 9-8 14-10"/><path d="M62 31c4-5 9-8 14-9"/><path d="M90 31c4-5 9-7 14-8"/><path d="M116 36c3-4 7-7 11-8"/>
+      </g>
+      <path d="M30 30c12-6 28-8 44-8" stroke="#fff" strokeOpacity=".28" strokeWidth="3" strokeLinecap="round" fill="none"/>
+      <g fill="#fff" opacity=".35"><circle cx="54" cy="27" r="1"/><circle cx="84" cy="24" r="1.1"/><circle cx="108" cy="27" r="1"/></g>
     </svg>
   )
 }
@@ -1173,31 +1233,13 @@ function ComboOffer({ catalog, line, onAccept }: {
 
 
 /** Arriba del menú, solo con cuenta: la tarjeta de sellos y las promos. Sin cuenta no se muestra nada. */
-/** Una promo (solo la ven los clientes con cuenta; el descuento se aplica solo en Tu pedido). */
-function OfferCard({ o }: { o: Offer }) {
-  return (
-    <div className="mt-3 flex items-center gap-3 rounded-2xl bg-ink p-4 text-paper">
-      <span className="min-w-0 flex-1">
-        <span className="block font-bold leading-snug">{o.title}</span>
-        {o.body && <span className="block text-sm text-paper/70">{o.body}</span>}
-        <span className="mt-1 block text-xs text-paper/55">Solo para vos · se descuenta en Tu pedido</span>
-      </span>
-      {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
-    </div>
-  )
-}
-
 function AccountStrip({ me }: { me: CustomerMe }) {
   return (
     <>
-      <Link to="/cuenta" className="mt-4 block rounded-2xl bg-card p-4 ring-1 ring-line">
-        <span className="mb-2.5 flex items-baseline justify-between gap-3">
-          <span className="font-semibold">{me.rewards > 0 ? '¡Tenés un clásico gratis!' : 'Tus sellos'}</span>
-          <span className="text-xs text-muted">{me.rewards > 0 ? 'Se descuenta en Tu pedido' : `${me.stamps % 5} de 5`}</span>
-        </span>
+      <Link to="/cuenta" className="mt-4 block">
         <Sellos stamps={me.stamps} rewards={me.rewards} compact />
       </Link>
-      {me.offers.map((o) => <OfferCard key={o.id} o={o} />)}
+      {me.offers.map((o) => <Cupon key={o.id} o={o} className="mt-3" />)}
     </>
   )
 }

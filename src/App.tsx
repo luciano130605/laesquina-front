@@ -17,6 +17,7 @@ const Cuenta = lazy(loadCuenta)
 const Entrar = lazy(loadEntrar)
 const Grupo = lazy(() => import('./pages/Grupo'))
 const GrupoNuevo = lazy(() => import('./pages/GrupoNuevo'))
+const Privacidad = lazy(() => import('./pages/Privacidad'))
 const Volve = lazy(() => import('./pages/Volve'))
 const PagoPrueba = lazy(() => import('./pages/PagoPrueba'))
 const PagoPruebaGrupo = lazy(() => import('./pages/PagoPrueba').then((m) => ({ default: m.PagoPruebaGrupo })))
@@ -27,7 +28,7 @@ const Caja = lazy(() => import('./pages/Caja'))
 const Cocina = lazy(() => import('./pages/Cocina'))
 
 /** Pantallas del cliente: van con los colores de la carta (negro y amarillo). */
-const CLIENT = /^\/($|pedido\/|grupo\/|pago-prueba\/|cuenta|entrar|volve\/)/
+const CLIENT = /^\/($|pedido\/|grupo\/|pago-prueba\/|cuenta|entrar|privacidad|volve\/)/
 
 function CartaTheme() {
   const { pathname } = useLocation()
@@ -73,6 +74,7 @@ export default function App() {
         <Route path="/grupo/:id" element={<Grupo />} />
         {/* Cuenta del cliente (sellos, premio, promos) */}
         <Route path="/cuenta" element={<Cuenta />} />
+        <Route path="/privacidad" element={<Privacidad />} />
         <Route path="/entrar" element={<Entrar />} />
         <Route path="/volve/:token" element={<Volve />} />
         {/* Solo en localhost sin credenciales de Mercado Pago */}

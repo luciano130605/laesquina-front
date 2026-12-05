@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useLive } from '../lib/live'
 import { store } from '../lib/store'
 import type { Order } from '../lib/types'
 import { lineTitle } from './OrderLines'
@@ -14,9 +15,10 @@ export default function OpinionesTab() {
   const [filter, setFilter] = useState<'all' | 'bad'>('all')
   const [cook, setCook] = useState<string>('')
 
-  useEffect(() => {
-    store.listRatings().then(setAll).catch(() => setAll([]))
-  }, [])
+  // En vivo: cuando un cliente califica, llega por WebSocket.
+  const load = () => store.listRatings().then(setAll).catch(() => setAll((a) => a ?? []))
+  useEffect(() => { void load() }, [])
+  useLive(() => { void load() }, ['changed'])
 
   const people = useMemo(() => [...new Set((all ?? []).map((o) => o.cookName).filter(Boolean) as string[])].sort(), [all])
   const list = useMemo(() => (all && cook ? all.filter((o) => o.cookName === cook) : all), [all, cook])

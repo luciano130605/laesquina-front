@@ -2,7 +2,7 @@ import type {
   Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, GroupPayMode, Option, Order, OrderStatus, Preset, Product,
   PinArea, PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
 } from './types'
-import type { CustomerMe, CustomerRow, MailLog, Promo, WinbackAnswer } from '../shared/loyalty'
+import type { CustomerMe, CustomerRow, MailLog, OrderHistory, Promo, WinbackAnswer } from '../shared/loyalty'
 import type { GroupMe } from './keys'
 
 /**
@@ -80,6 +80,8 @@ export const store = {
   getPublicCatalog: () => api<Catalog>('GET', '/public/catalog'),
   getCatalog: () => api<Catalog>('GET', '/admin/catalog'),
   async updateShop(patch: Partial<Shop>) { await api<Shop>('PATCH', '/admin/shop', patch) },
+  /** Feriados de un año (los trae el servidor de ArgentinaDatos). */
+  getHolidays: (year: number) => api<{ date: string; name: string; type: string }[]>('GET', `/admin/holidays?year=${year}`),
   /** Vaciar para entregar: borra pedidos y cuentas y deja la cuenta temporal. Cierra la sesión. */
   resetForDelivery: (body: { password: string; confirm: string; team: boolean; menu: boolean }) => api<{ email: string }>('POST', '/admin/reset', body),
 
@@ -127,6 +129,7 @@ export const store = {
   startGroupPay: (id: string, me: GroupMe) => api<{ url: string }>('POST', `/public/groups/${enc(id)}/pay`, me),
   async simulateGroupPay(id: string, me: GroupMe, result: 'approved' | 'rejected') { await api('POST', `/public/groups/${enc(id)}/pay/simulate`, { ...me, result }) },
   async saveGroupPush(id: string, me: GroupMe, subscription: PushSubscriptionJSON) { await api('POST', `/public/groups/${enc(id)}/push`, { ...me, subscription }) },
+  async linkGroup(id: string, me: GroupMe) { await api('POST', `/cliente/groups/${enc(id)}/link`, me) },
   async cancelGroup(id: string, me: GroupMe) { await api('POST', `/public/groups/${enc(id)}/cancel`, me) },
 
   // ---------- Caja y cocina ----------
@@ -145,6 +148,7 @@ export const store = {
 
   // ---------- Cuenta del cliente ----------
   getMe: () => api<CustomerMe | null>('GET', '/cliente/me'),
+  myOrders: (month?: string) => api<OrderHistory>('GET', `/cliente/orders${month ? `?month=${enc(month)}` : ''}`),
   /** Manda el código al mail. `test`: en localhost (sin mails) se entra con 1234. */
   requestCode: (email: string) => api<{ ok: true; test?: boolean }>('POST', '/cliente/code', { email }),
   verifyCode: (body: { email: string; code: string; name?: string; promos?: boolean; orderId?: string }) =>

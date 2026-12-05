@@ -142,5 +142,8 @@ export function useLive(onChange: () => void, events?: LiveEvent[], enabled = tr
   return connected
 }
 
-/** Intervalo de consulta: lento si hay tiempo real (solo de respaldo), rápido si no. */
-export const pollMs = (live: boolean) => (live ? 30_000 : 4_000)
+/**
+ * Intervalo de consulta: con el WebSocket conectado, ninguno (todo llega por ahí y al
+ * reconectar se recarga una vez); si se corta, cada 4 segundos hasta que vuelve.
+ */
+export const pollMs = (live: boolean) => (live ? 0 : 4_000)

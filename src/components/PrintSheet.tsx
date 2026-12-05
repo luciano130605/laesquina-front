@@ -5,7 +5,6 @@ export type PrintLayout = 'cartel' | 'mesa' | 'stickers'
 
 export const LAYOUTS: { id: PrintLayout; label: string; detail: string }[] = [
   { id: 'cartel', label: 'Cartel', detail: '1 por hoja, para el mostrador o la vidriera' },
-  { id: 'mesa', label: 'Mesa', detail: '4 por hoja, para mesas o la barra' },
   { id: 'stickers', label: 'Stickers', detail: '12 por hoja, para pegar' },
 ]
 
@@ -79,7 +78,7 @@ function Cartel({ name, accent, png, url, showLink, logo }: Props) {
       </div>
       <div className="mt-[12mm]"><Steps accent={accent} size="lg" /></div>
       <div className="mt-auto">
-        {showLink && <p className="font-semibold" style={{ fontSize: '12pt' }}>¿No te anda la cámara? Entrá a <span style={{ color: accent }}>{shortUrl(url)}</span></p>}
+        {showLink && <p className="font-semibold" style={{ fontSize: '12pt' }}>¿No te anda la cámara? Entrá a <span style={{ color: accent }}>{shortUrl(url) + "?qr=1"}</span></p>}
       </div>
     </div>
   )
@@ -110,7 +109,7 @@ function Sticker({ name, accent, png, url, showLink, logo }: Props) {
         {name}
       </p>
       <p className="font-semibold" style={{ fontSize: '7.5pt', color: accent }}>Escaneá y pedí</p>
-      {showLink && <p className="mt-[0.5mm] break-all" style={{ fontSize: '5.5pt', color: '#6b645c' }}>{shortUrl(url)}</p>}
+      {showLink && <p className="mt-[0.5mm] break-all" style={{ fontSize: '5.5pt', color: '#6b645c' }}>{shortUrl(url) }</p>}
     </div>
   )
 }

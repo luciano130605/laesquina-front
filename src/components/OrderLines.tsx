@@ -12,26 +12,44 @@ export const ingredientsText = (l: OrderLine) =>
       ? [`${l.preset}: ${l.options.map((o) => o.name).join(' · ')}`, ...l.products].join(' + ')
       : ''
 
+/** Agrupa los productos de cada persona, respetando el orden en que aparecen. */
+export function groupOrderLines(lines: OrderLine[]) {
+  const groups = new Map<string, OrderLine[]>()
+  for (const line of lines) {
+    const who = line.who || ''
+    const items = groups.get(who) ?? []
+    items.push(line)
+    groups.set(who, items)
+  }
+  return [...groups].map(([who, items]) => ({ who, items }))
+}
+
 export function OrderLines({ lines, showPrices = true }: { lines: OrderLine[]; showPrices?: boolean }) {
   return (
-    <ul className="space-y-3">
-      {lines.map((l, i) => (
-        <li key={i} className="flex gap-3">
-          <div className="min-w-0 flex-1">
-            {l.who && <p className="text-xs font-bold uppercase tracking-wide text-[var(--accent)]">Para {l.who}</p>}
-            <p className="font-semibold leading-snug">
-              {l.type === 'product' && l.qty > 1 && <span className="tabular-nums">{l.qty} × </span>}
-              {lineTitle(l)}
-              {l.type !== 'product' && l.reward && (
-                <span className="ml-1.5 inline-block rounded-full bg-[var(--accent)] px-2 py-0.5 align-middle text-[0.65rem] font-extrabold tracking-wide text-[var(--on-accent)] uppercase">Premio</span>
-              )}
-            </p>
-            {l.type !== 'product' && <p className="mt-0.5 text-sm leading-snug text-muted">{ingredientsText(l)}</p>}
-          </div>
-          {showPrices && <span className="shrink-0 font-semibold tabular-nums">{formatPrice(l.price)}</span>}
-        </li>
+    <div className="space-y-4">
+      {groupOrderLines(lines).map(({ who, items }) => (
+        <div key={who}>
+          {who && <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[var(--accent)]">Para {who}</p>}
+          <ul className="space-y-3">
+            {items.map((l, i) => (
+              <li key={i} className="flex gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold leading-snug">
+                    {l.type === 'product' && l.qty > 1 && <span className="tabular-nums">{l.qty} × </span>}
+                    {lineTitle(l)}
+                    {l.type !== 'product' && l.reward && (
+                      <span className="ml-1.5 inline-block rounded-full bg-[var(--accent)] px-2 py-0.5 align-middle text-[0.65rem] font-extrabold tracking-wide text-[var(--on-accent)] uppercase">Premio</span>
+                    )}
+                  </p>
+                  {l.type !== 'product' && <p className="mt-0.5 text-sm leading-snug text-muted">{ingredientsText(l)}</p>}
+                </div>
+                {showPrices && <span className="shrink-0 font-semibold tabular-nums">{formatPrice(l.price)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
       ))}
-    </ul>
+    </div>
   )
 }
 

@@ -1,8 +1,9 @@
-import { DAY_NAMES, WEEK_ORDER, closingTime, nextOpening, openBySchedule, type DayHours, type Schedule } from '../lib/hours'
+import { DAY_NAMES, WEEK_ORDER, closingTime, dayInfo, nextOpening, openBySchedule, todayAR, type DayHours, type Schedule } from '../lib/hours'
 import { useRef } from 'react'
 import { useNow } from '../lib/hooks'
 import { Checkbox, Icon, Toggle } from './ui'
 import Select from './Select'
+import SpecialDays from './SpecialDays'
 
 /** Horas cada 15 minutos, de 00:00 a 23:45. */
 const TIMES = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`)
@@ -30,6 +31,8 @@ export default function ScheduleEditor({ value, onChange }: { value: Schedule; o
 
   const firstOpen = WEEK_ORDER.find((d) => value.days[d])
   const open = openBySchedule(value, now)
+  const info = dayInfo(value, todayAR(now))
+  const todayNote = info.reason ? `Hoy es ${info.reason}: ${info.hours ? `abre de ${info.hours.open} a ${info.hours.close}` : 'cerrado'}. ` : ''
   const status = open
     ? `Según este horario, ahora está abierto (cierra ${closingTime(value, now)}).`
     : `Según este horario, ahora está cerrado${nextOpening(value, now) ? ` (abre ${nextOpening(value, now)})` : ''}.`
@@ -97,8 +100,10 @@ export default function ScheduleEditor({ value, onChange }: { value: Schedule; o
         })}
       </ul>
 
-      <p className={`mt-3 rounded-lg px-3 py-2 text-sm ${value.auto ? (open ? 'bg-emerald-50 text-emerald-800' : 'bg-paper text-muted') : 'bg-paper text-muted'}`}>
-        {status} {!value.auto && 'Como el automático está apagado, manda el botón del panel.'}
+      <SpecialDays value={value} onChange={onChange} />
+
+      <p className={`mt-4 rounded-lg px-3 py-2 text-sm ${value.auto ? (open ? 'bg-emerald-50 text-emerald-800' : 'bg-paper text-muted') : 'bg-paper text-muted'}`}>
+        {todayNote}{status} {!value.auto && 'Como el automático está apagado, manda el botón del panel.'}
       </p>
     </fieldset>
   )

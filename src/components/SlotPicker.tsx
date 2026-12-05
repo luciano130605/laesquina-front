@@ -30,10 +30,18 @@ export default function SlotPicker({ value, onChange, soon = false }: {
         .then((a) => { if (alive) { setData(a); setError(null) } })
         .catch((e) => alive && setError((e as Error).message))
     load()
-    // La hora avanza igual: cada minuto se sacan los horarios que ya pasaron.
-    const t = setInterval(load, live ? 60_000 : 30_000)
+    // Si el WebSocket se corta, se revisa cada 30 s hasta que vuelve.
+    const t = live ? undefined : setInterval(load, 30_000)
     return () => { alive = false; clearInterval(t) }
   }, [day, tick, live])
+
+  // La hora avanza: justo cuando el primer horario deja de estar disponible, se piden de nuevo.
+  const refreshAt = data?.refreshAt
+  useEffect(() => {
+    if (!refreshAt) return
+    const t = setTimeout(() => setTick((n) => n + 1), Math.max(1000, Date.parse(refreshAt) - Date.now()))
+    return () => clearTimeout(t)
+  }, [refreshAt])
 
   // Si el horario elegido dejó de estar (pasó la hora, cambió el día), se borra la elección.
   useEffect(() => {

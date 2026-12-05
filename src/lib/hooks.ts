@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 
 /**
  * Ejecuta `fn` ahora y cada `ms`. Se pausa con la pestaña oculta y
- * vuelve a consultar apenas se muestra.
+ * vuelve a consultar apenas se muestra. Con `ms` en 0 la ejecuta una sola vez
+ * (lo demás llega por WebSocket).
  */
 export function usePolling(fn: () => void | Promise<void>, ms: number, deps: unknown[] = []) {
   const ref = useRef(fn)
@@ -13,10 +14,14 @@ export function usePolling(fn: () => void | Promise<void>, ms: number, deps: unk
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
       if (!alive) return
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' || ms <= 0) {
         try { await ref.current() } catch { /* se reintenta en el próximo tick */ }
       }
-      timer = setTimeout(tick, ms)
+      if (ms > 0) timer = setTimeout(tick, ms)
+    }
+    if (ms <= 0) {
+      void tick()
+      return () => { alive = false }
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') { clearTimeout(timer); tick() }

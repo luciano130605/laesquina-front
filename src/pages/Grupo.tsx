@@ -3,11 +3,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import Brand from '../components/Brand'
 import { useConfirm } from '../components/Confirm'
 import { Icon } from '../components/ui'
-import { useCustomer } from '../lib/cuenta'
+import { reloadCustomer, useCustomer } from '../lib/cuenta'
 import { formatPrice, hhmm } from '../lib/format'
 import { usePolling, useTitle } from '../lib/hooks'
 import { NAME_KEY, groupMe, lastOrderKey, saveGroupMe, type GroupMe } from '../lib/keys'
-import { useLive } from '../lib/live'
+import { pollMs, useLive } from '../lib/live'
 import { enableAccountPush } from '../lib/notify'
 import { lineTotal } from '../lib/pricing'
 import { store } from '../lib/store'
@@ -62,7 +62,7 @@ export default function Grupo() {
   const load = useCallback(async () => { setGroup(await store.getGroup(id)) }, [id])
   // En vivo: cualquier cambio del grupo, o del pedido en la cocina.
   const live = useLive(() => { void load().catch(() => {}) }, ['grupo', 'changed'])
-  usePolling(load, live ? 30_000 : 4_000, [id])
+  usePolling(load, pollMs(live), [id])
   useTitle(group ? `Pedido de ${group.hostName}` : 'Pedido de grupo')
 
   const mine = group?.members.find((m) => m.id === me?.memberId) ?? null
@@ -79,6 +79,14 @@ export default function Grupo() {
     if (!group || !me || !mine || !customer || mine.linked || mine.paid || group.status !== 'open' || linking.current) return
     linking.current = true
     store.joinGroup(id, { name: mine.name, ...me }).then(load).catch(() => {})
+  }, [group, me, mine, customer, id, load])
+
+  // Si creó su cuenta después de pagar, suma únicamente lo que pidió esa persona.
+  const claiming = useRef(false)
+  useEffect(() => {
+    if (!group || group.status !== 'sent' || !me || !mine?.paid || mine.linked || !customer || claiming.current) return
+    claiming.current = true
+    store.linkGroup(id, me).then(async () => { await reloadCustomer(); await load() }).catch((e) => setError((e as Error).message))
   }, [group, me, mine, customer, id, load])
 
   if (group === undefined || !catalog) return <div className="grid min-h-dvh place-items-center bg-paper text-muted">Cargando…</div>
@@ -155,8 +163,8 @@ export default function Grupo() {
         </div>,
       )
     }
-    if (group.order?.status === 'ready') return wrap(<Listo group={group} picker={picker} mine={mine} busy={busy} onPickup={() => run(async () => { await store.confirmPickup(group.orderId!); await load() })} />)
-    return wrap(<Comprobante catalog={catalog} group={group} picker={picker} mine={mine} />)
+    if (group.order?.status === 'ready') return wrap(<Listo group={group} picker={picker} mine={mine} accountError={error} busy={busy} onPickup={() => run(async () => { await store.confirmPickup(group.orderId!); await load() })} />)
+    return wrap(<Comprobante catalog={catalog} group={group} picker={picker} mine={mine} accountError={error} />)
   }
 
   // ---------- Sumarse ----------
@@ -181,6 +189,11 @@ export default function Grupo() {
     )
   }
 
+  // Se cancela solo mientras nadie pagó y hasta la anticipación para pedidos con horario.
+  const lead = catalog.shop.scheduling?.leadMinutes ?? 30
+  const cancelUntil = new Date(Date.parse(group.pickupAt) - lead * 60_000).toISOString()
+  const canCancel = !group.members.some((m) => m.paid) && Date.now() < Date.parse(cancelUntil)
+
   // ---------- Quién retira (solo el que organiza) ----------
   if (view === 'retira' && isHost) {
     return wrap(
@@ -189,7 +202,8 @@ export default function Grupo() {
         busy={busy}
         error={error}
         onBack={() => { setView('grupo'); setError(null) }}
-        onCancel={cancel}
+        onCancel={canCancel ? cancel : undefined}
+        cancelUntil={cancelUntil}
         onDone={(pickerId) => run(async () => {
           await store.setGroupPicker(id, me, pickerId, group.payMode === 'each')
           if (group.payMode === 'host') {
@@ -218,7 +232,8 @@ export default function Grupo() {
       onRemove={(itemId) => run(async () => { await store.removeFromGroup(id, itemId, me); await load() })}
       onPay={pay}
       onPicker={() => { setView('retira'); setError(null) }}
-      onCancel={cancel}
+      onCancel={canCancel ? cancel : undefined}
+      cancelUntil={cancelUntil}
     />,
   )
 }
@@ -236,9 +251,9 @@ function Cabecera({ shop, kicker, title, group, children }: {
       {kicker && <p className="mt-5 text-xs font-bold uppercase tracking-widest text-[var(--accent)]">{kicker}</p>}
       <h1 className={`${kicker ? 'mt-1' : 'mt-5'} titulo text-[1.7rem]`}>{title}</h1>
       <div className="mt-3 flex flex-wrap gap-2">
-        <Chip><Icon name="clock" className="size-3.5" /> Retiran {hhmm(group.pickupAt)}</Chip>
+        <Chip> Retiran {hhmm(group.pickupAt)}</Chip>
         <Chip>Cierra {hhmm(group.closesAt)}</Chip>
-        <Chip><Icon name="group" className="size-3.5" /> {group.members.length} de {GROUP_MAX_MEMBERS}</Chip>
+        <Chip> {group.members.length} / {GROUP_MAX_MEMBERS}</Chip>
       </div>
       {children}
     </div>
@@ -329,14 +344,13 @@ function Compartir({ group, shop }: { group: GroupOrder; shop: Catalog['shop'] }
           <Icon name={copied ? 'check' : 'copy'} className="size-4" />
         </button>
       </div>
-      {copied && <p className="mt-2 text-sm font-semibold" role="status">¡Link copiado!</p>}
     </section>
   )
 }
 
-function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onPay, onPicker, onCancel }: {
+function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onPay, onPicker, onCancel, cancelUntil }: {
   catalog: Catalog; group: GroupOrder; me: GroupMe; mine: GroupMember; picker: GroupMember; busy: boolean; error: string | null
-  onRemove: (itemId: string) => void; onPay: () => void; onPicker: () => void; onCancel: () => void
+  onRemove: (itemId: string) => void; onPay: () => void; onPicker: () => void; onCancel?: () => void; cancelUntil: string
 }) {
   const each = group.payMode === 'each'
   const host = group.members.find((m) => m.host)!
@@ -431,9 +445,10 @@ function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onP
             : `${host.name} paga todo antes de las ${hhmm(group.closesAt)}; si no, no sale.`}
         </p>
 
-        {mine.host && (
-          <div className="mt-6 grid gap-3 text-center text-sm">
+        {mine.host && onCancel && (
+          <div className="mt-6 grid gap-1 text-center text-sm">
             <button onClick={onCancel} className="font-semibold text-red-400 underline underline-offset-4">Cancelar el pedido de grupo</button>
+            <p className="text-muted">Hasta las {hhmm(cancelUntil)}, mientras nadie haya pagado</p>
           </div>
         )}
       </main>
@@ -491,8 +506,8 @@ function VerGrupo({ catalog, group, me, mine, picker, busy, error, onRemove, onP
   )
 }
 
-function QuienRetira({ group, busy, error, onBack, onCancel, onDone }: {
-  group: GroupOrder; busy: boolean; error: string | null; onBack: () => void; onCancel: () => void; onDone: (pickerId: string) => void
+function QuienRetira({ group, busy, error, onBack, onCancel, cancelUntil, onDone }: {
+  group: GroupOrder; busy: boolean; error: string | null; onBack: () => void; onCancel?: () => void; cancelUntil: string; onDone: (pickerId: string) => void
 }) {
   const [pick, setPick] = useState(group.pickerId ?? group.members.find((m) => m.host)!.id)
   const chosen = group.members.find((m) => m.id === pick)!
@@ -544,10 +559,12 @@ function QuienRetira({ group, busy, error, onBack, onCancel, onDone }: {
 
         {error && <p role="alert" className={`mt-4 ${ERR}`}>{error}</p>}
 
-        <div className="mt-8 text-center text-sm">
-          <button onClick={onCancel} className="font-semibold text-red-400 underline underline-offset-4">Cancelar el pedido de grupo</button>
-          <p className="mt-1 text-muted">Hasta las {hhmm(group.closesAt)} · a todos les devolvemos y les avisamos</p>
-        </div>
+        {onCancel && (
+          <div className="mt-8 text-center text-sm">
+            <button onClick={onCancel} className="font-semibold text-red-400 underline underline-offset-4">Cancelar el pedido de grupo</button>
+            <p className="mt-1 text-muted">Hasta las {hhmm(cancelUntil)}, mientras nadie haya pagado · a todos les avisamos</p>
+          </div>
+        )}
       </main>
       <Bottom>
         {each ? (
@@ -573,7 +590,7 @@ const ORDER_STATUS: Record<string, string> = {
   pending: 'Esperando el pago',
 }
 
-function Comprobante({ catalog, group, picker, mine }: { catalog: Catalog; group: GroupOrder; picker: GroupMember; mine: GroupMember }) {
+function Comprobante({ catalog, group, picker, mine, accountError }: { catalog: Catalog; group: GroupOrder; picker: GroupMember; mine: GroupMember; accountError: string | null }) {
   const mineItems = useMemo(() => group.items.filter((i) => i.memberId === mine.id), [group.items, mine.id])
   const payers = group.members.filter((m) => m.paid)
   const host = group.members.find((m) => m.host)!
@@ -625,9 +642,10 @@ function Comprobante({ catalog, group, picker, mine }: { catalog: Catalog; group
         <span>Total del grupo ({payers.length} {payers.length === 1 ? 'persona' : 'personas'})</span>
         <span className="tabular-nums">{formatPrice(group.total)}</span>
       </p>
-      {mine.paid && mine.stamps > 0 && (
+      {mine.paid && mine.linked && mine.stamps > 0 && (
         <p className="mt-2 text-sm text-muted">Te sumó {mine.stamps} {mine.stamps === 1 ? 'sello' : 'sellos'}.</p>
       )}
+      <CuentaGrupo group={group} mine={mine} error={accountError} />
       {iAmPicker && group.orderId && (
         <Link to={`/pedido/${group.orderId}`} className="mt-6 block rounded-2xl bg-[var(--accent)] py-4 text-center font-bold text-[var(--on-accent)]">
           Ver comprobante del pedido
@@ -638,7 +656,7 @@ function Comprobante({ catalog, group, picker, mine }: { catalog: Catalog; group
   )
 }
 
-function Listo({ group, picker, mine, busy, onPickup }: { group: GroupOrder; picker: GroupMember; mine: GroupMember; busy: boolean; onPickup: () => void }) {
+function Listo({ group, picker, mine, accountError, busy, onPickup }: { group: GroupOrder; picker: GroupMember; mine: GroupMember; accountError: string | null; busy: boolean; onPickup: () => void }) {
   const iAmPicker = picker.id === mine.id
   return (
     <div className="flex flex-1 flex-col bg-[var(--accent)] px-6 pt-14 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center text-[var(--on-accent)]" role="status" aria-live="polite">
@@ -656,6 +674,7 @@ function Listo({ group, picker, mine, busy, onPickup }: { group: GroupOrder; pic
         <p className="font-display text-[6.5rem] leading-none font-extrabold tabular-nums">{group.order?.number}</p>
       </div>
       <p className="mt-6 text-sm opacity-80">En la tele sale como <strong>{group.order?.number} · {picker.name}</strong>.</p>
+      <CuentaGrupo group={group} mine={mine} error={accountError} />
       <div className="mt-auto pt-8">
         {iAmPicker && group.orderId && (
           <Link to={`/pedido/${group.orderId}`} className="mb-3 block text-sm font-bold underline underline-offset-4">Ver comprobante del pedido</Link>
@@ -666,6 +685,23 @@ function Listo({ group, picker, mine, busy, onPickup }: { group: GroupOrder; pic
           <Link to="/" className="block w-full rounded-2xl bg-[#1d1a17] py-4 font-bold text-[var(--accent)]">Volver al menú</Link>
         )}
       </div>
+    </div>
+  )
+}
+
+function CuentaGrupo({ group, mine, error }: { group: GroupOrder; mine: GroupMember; error: string | null }) {
+  const customer = useCustomer()
+  if (!mine.paid || mine.linked || mine.stamps < 1 || customer === undefined) return null
+  return (
+    <div className="mt-5 rounded-2xl bg-card p-4 text-left text-ink ring-1 ring-line">
+      {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : customer ? (
+        <p className="text-sm text-muted">Sumando tus sellos…</p>
+      ) : (
+        <>
+          <p className="font-semibold">Sumá {mine.stamps} {mine.stamps === 1 ? 'sello' : 'sellos'} por lo que pediste</p>
+          <Link to={`/entrar?volver=${encodeURIComponent(`/grupo/${group.id}`)}`} className="mt-2 inline-block text-sm font-semibold underline underline-offset-4">Entrá o creá tu cuenta</Link>
+        </>
+      )}
     </div>
   )
 }
