@@ -9,8 +9,8 @@ import { API_URL } from './store'
  * la cuenta del cliente ("cuenta") llega con los datos adentro (sellos, premio, promos). Si se corta, se reconecta sola (con espera creciente) y mientras
  * tanto las pantallas consultan cada pocos segundos.
  */
-export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta'
-const EVENTS = new Set<string>(['changed', 'catalog', 'team', 'promos', 'customers', 'cuenta'])
+export type LiveEvent = 'changed' | 'catalog' | 'team' | 'promos' | 'customers' | 'cuenta' | 'grupo'
+const EVENTS = new Set<string>(['changed', 'catalog', 'team', 'promos', 'customers', 'cuenta', 'grupo'])
 
 /** ws(s)://… de la API. Con `/api` relativo, usa el mismo dominio de la página (sirve por túnel). */
 const WS_URL = API_URL.startsWith('/')
@@ -142,5 +142,8 @@ export function useLive(onChange: () => void, events?: LiveEvent[], enabled = tr
   return connected
 }
 
-/** Intervalo de consulta: lento si hay tiempo real (solo de respaldo), rápido si no. */
-export const pollMs = (live: boolean) => (live ? 30_000 : 4_000)
+/**
+ * Intervalo de consulta: con el WebSocket conectado, ninguno (todo llega por ahí y al
+ * reconectar se recarga una vez); si se corta, cada 4 segundos hasta que vuelve.
+ */
+export const pollMs = (live: boolean) => (live ? 0 : 4_000)

@@ -122,8 +122,8 @@ export default function Entrar() {
                   : `Sumá un sello por sánguche: con ${STAMPS_FOR_REWARD}, el próximo clásico es gratis.`}
               </p>
               {orderId && added > 0 && (
-                <div className="mt-5 rounded-2xl bg-card p-4 ring-1 ring-line">
-                  <Sellos stamps={added} rewards={Math.floor(added / STAMPS_FOR_REWARD)} added={added} compact />
+                <div className="mt-5">
+                  <Sellos stamps={added} rewards={Math.floor(added / STAMPS_FOR_REWARD)} added={added} compact hint="Se suman a tu tarjeta al crear la cuenta" />
                 </div>
               )}
             </>
@@ -169,6 +169,9 @@ export default function Entrar() {
             >
               {busy ? 'Mandando…' : 'Mandame el código'}
             </button>
+            <p className="text-center text-xs text-muted">
+              Usamos tu mail para tu cuenta y tus sellos. <Link to="/privacidad" className="font-semibold underline underline-offset-2">Privacidad</Link>
+            </p>
             <ul className="mt-2 grid gap-2.5 text-sm">
               {[
                 ['Sin contraseña', 'Te llega un código al mail y listo.'],
@@ -246,10 +249,7 @@ export default function Entrar() {
 
         {step === 'done' && me && (
           <div className="grid gap-4">
-            <section className="rounded-2xl bg-card p-4 ring-1 ring-line">
-              <p className="font-display text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">Tu tarjeta</p>
-              <div className="mt-3"><Sellos stamps={me.stamps} rewards={me.rewards} added={orderId ? added : 0} /></div>
-            </section>
+            <Sellos stamps={me.stamps} rewards={me.rewards} added={orderId ? added : 0} />
             <button onClick={() => nav(to, { replace: true })} className="rounded-2xl bg-[var(--accent)] py-4 text-lg font-bold text-[var(--on-accent)] active:scale-[.99]">
               {to === '/cuenta' ? 'Ver mi cuenta' : to.startsWith('/pedido/') ? 'Volver a mi pedido' : 'Seguir'}
             </button>

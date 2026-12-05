@@ -1,8 +1,9 @@
 import type {
-  Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, Option, Order, OrderStatus, Preset, Product,
+  Board, CajaMethod, Catalog, CatalogTable, CartLine, Combo, Cook, Group, GroupOrder, GroupPayMode, Option, Order, OrderStatus, Preset, Product,
   PinArea, PublicOrder, PushSubscriptionJSON, RatingInput, Session, Shop, SlotsAnswer, Stats,
 } from './types'
-import type { CustomerMe, CustomerRow, MailLog, Promo, WinbackAnswer } from '../shared/loyalty'
+import type { CustomerMe, CustomerRow, MailLog, OrderHistory, Promo, WinbackAnswer } from '../shared/loyalty'
+import type { GroupMe } from './keys'
 
 /**
  * Cliente de la API (laesquina-back). La sesión del panel viaja en una cookie
@@ -79,6 +80,8 @@ export const store = {
   getPublicCatalog: () => api<Catalog>('GET', '/public/catalog'),
   getCatalog: () => api<Catalog>('GET', '/admin/catalog'),
   async updateShop(patch: Partial<Shop>) { await api<Shop>('PATCH', '/admin/shop', patch) },
+  /** Feriados de un año (los trae el servidor de ArgentinaDatos). */
+  getHolidays: (year: number) => api<{ date: string; name: string; type: string }[]>('GET', `/admin/holidays?year=${year}`),
   /** Vaciar para entregar: borra pedidos y cuentas y deja la cuenta temporal. Cierra la sesión. */
   resetForDelivery: (body: { password: string; confirm: string; team: boolean; menu: boolean }) => api<{ email: string }>('POST', '/admin/reset', body),
 
@@ -111,17 +114,23 @@ export const store = {
   getBoard: () => api<Board>('GET', '/public/board'),
 
   // ---------- Pedidos de grupo ----------
-  createGroup: (hostName: string) => api<{ id: string; hostToken: string }>('POST', '/public/groups', { hostName }),
+  createGroup: (input: { hostName: string; pickupAt: string; payMode: GroupPayMode }) =>
+    api<{ id: string; memberId: string; key: string }>('POST', '/public/groups', input),
   getGroup: (id: string) => api<GroupOrder | null>('GET', `/public/groups/${enc(id)}`),
-  async addToGroup(id: string, input: { memberId: string; who: string; lines: CartLine[] }) { await api('POST', `/public/groups/${enc(id)}/items`, input) },
-  async removeFromGroup(id: string, itemId: string, { memberId, hostToken }: { memberId: string; hostToken?: string }) {
-    const q = new URLSearchParams({ member: memberId, ...(hostToken ? { host: hostToken } : {}) })
-    await api('DELETE', `/public/groups/${enc(id)}/items/${enc(itemId)}?${q}`)
+  joinGroup: (id: string, input: { name: string; memberId?: string; key?: string }) =>
+    api<{ memberId: string; key: string }>('POST', `/public/groups/${enc(id)}/join`, input),
+  async addToGroup(id: string, me: GroupMe, lines: CartLine[]) { await api('POST', `/public/groups/${enc(id)}/items`, { ...me, lines }) },
+  async removeFromGroup(id: string, itemId: string, me: GroupMe) {
+    await api('DELETE', `/public/groups/${enc(id)}/items/${enc(itemId)}?${new URLSearchParams({ member: me.memberId, key: me.key })}`)
   },
-  async sendGroup(id: string, hostToken: string, note: string, pickupAt: string | null = null) {
-    return (await api<{ orderId: string }>('POST', `/public/groups/${enc(id)}/send`, { hostToken, note, pickupAt })).orderId
+  async setGroupPicker(id: string, me: GroupMe, pickerId: string, send = false, note = '') {
+    await api('POST', `/public/groups/${enc(id)}/picker`, { ...me, pickerId, send, note })
   },
-  async cancelGroup(id: string, hostToken: string) { await api('POST', `/public/groups/${enc(id)}/cancel`, { hostToken }) },
+  startGroupPay: (id: string, me: GroupMe) => api<{ url: string }>('POST', `/public/groups/${enc(id)}/pay`, me),
+  async simulateGroupPay(id: string, me: GroupMe, result: 'approved' | 'rejected') { await api('POST', `/public/groups/${enc(id)}/pay/simulate`, { ...me, result }) },
+  async saveGroupPush(id: string, me: GroupMe, subscription: PushSubscriptionJSON) { await api('POST', `/public/groups/${enc(id)}/push`, { ...me, subscription }) },
+  async linkGroup(id: string, me: GroupMe) { await api('POST', `/cliente/groups/${enc(id)}/link`, me) },
+  async cancelGroup(id: string, me: GroupMe) { await api('POST', `/public/groups/${enc(id)}/cancel`, me) },
 
   // ---------- Caja y cocina ----------
   listTodayOrders: () => api<Order[]>('GET', '/admin/orders/today'),
@@ -139,6 +148,7 @@ export const store = {
 
   // ---------- Cuenta del cliente ----------
   getMe: () => api<CustomerMe | null>('GET', '/cliente/me'),
+  myOrders: (month?: string) => api<OrderHistory>('GET', `/cliente/orders${month ? `?month=${enc(month)}` : ''}`),
   /** Manda el código al mail. `test`: en localhost (sin mails) se entra con 1234. */
   requestCode: (email: string) => api<{ ok: true; test?: boolean }>('POST', '/cliente/code', { email }),
   verifyCode: (body: { email: string; code: string; name?: string; promos?: boolean; orderId?: string }) =>

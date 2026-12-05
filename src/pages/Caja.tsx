@@ -1,6 +1,6 @@
 import { useConfirm } from '../components/Confirm'
 import { dayKeyAR, pickupShort } from '../lib/format'
-import { CAJA_METHODS, PAY_METHOD_LABEL, payMethodLabel, startBy } from '../lib/types'
+import { CAJA_METHODS, PAY_METHOD_LABEL, cancelOpen, payMethodLabel, startBy } from '../lib/types'
 import { accentVars } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -21,6 +21,7 @@ export default function Caja() {
   const [showExpired, setShowExpired] = useState(false)
   const [view, setView] = useState<'cobrar' | 'pedidos'>(() => (new URLSearchParams(location.search).get('ver') === 'pedidos' ? 'pedidos' : 'cobrar'))
   const now = useNow(20_000)
+  const lead = shop?.scheduling?.leadMinutes ?? 30
   useTitle(shop ? `Caja · ${shop.name}` : 'Caja')
 
   const match = (o: Order) => {
@@ -152,12 +153,16 @@ export default function Caja() {
                         </button>
                       ))}
                     </div>
-                    <button
-                      onClick={async () => { if (await ask({ title: `¿Cancelar el pedido #${o.number}?`, message: `${o.customerName} · todavía no lo pagó.`, confirmLabel: 'Cancelar pedido', danger: true, icon: 'x' })) setStatus(o.id, 'cancelled') }}
-                      className="mt-2 self-start rounded-lg px-1 py-1 text-sm font-semibold text-muted underline underline-offset-4 hover:text-red-700"
-                    >
-                      Cancelar pedido
-                    </button>
+                    {cancelOpen(o.pickupAt, lead, now) ? (
+                      <button
+                        onClick={async () => { if (await ask({ title: `¿Cancelar el pedido #${o.number}?`, message: `${o.customerName} · todavía no lo pagó.`, confirmLabel: 'Cancelar pedido', danger: true, icon: 'x' })) setStatus(o.id, 'cancelled') }}
+                        className="mt-2 self-start rounded-lg px-1 py-1 text-sm font-semibold text-muted underline underline-offset-4 hover:text-red-700"
+                      >
+                        Cancelar pedido
+                      </button>
+                    ) : (
+                      <p className="mt-2 px-1 text-sm text-muted">Ya no se puede cancelar: falta menos de {lead === 60 ? '1 hora' : `${lead} min`} para la entrega.</p>
+                    )}
                   </li>
                 ))}
               </ul>

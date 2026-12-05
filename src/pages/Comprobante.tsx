@@ -237,9 +237,9 @@ export default function Comprobante() {
     >
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="mb-3 flex items-center justify-between gap-3">
-          {order.status === 'pending' && !expired && cancelling === null ? (
+          {order.status === 'pending' && !expired && cancelling === null && (!order.cancelUntil || now < Date.parse(order.cancelUntil)) ? (
             <button onClick={() => { setCancelling('ask'); setCancelError(null) }} className="text-sm font-semibold text-muted underline underline-offset-4">
-              Cancelar pedido
+              Cancelar pedido{order.cancelUntil && ` (hasta las ${formatTime(order.cancelUntil)})`}
             </button>
           ) : <span />}
           <A11yToggle on={a11y} onToggle={toggleA11y} tone="light" />
@@ -507,13 +507,7 @@ function NotifyCard({ state, busy, onYes, onNo }: { state: NotifyState; busy: bo
       </p>
     )
 
-  if (state === 'unsupported')
-    return (
-      <p className="mt-4 flex items-center gap-2.5 rounded-2xl bg-card px-4 py-3 text-sm text-muted ring-1 ring-line">
-        <Icon name="bell" className="size-5 shrink-0" />
-        Dejá esta pantalla abierta: cuando esté listo suena y vibra.
-      </p>
-    )
+  
 
   if (state === 'denied')
     return (

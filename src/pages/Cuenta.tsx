@@ -9,11 +9,12 @@ import { enableAccountPush, pushSupport, syncAccountPush, type NotifyState } fro
 import { formatPrice } from '../lib/format'
 import Brand from '../components/Brand'
 import Sellos from '../components/Sellos'
+import Cupon from '../components/Cupon'
+import MisPedidos from '../components/MisPedidos'
 import { useConfirm } from '../components/Confirm'
 import { Toggle } from '../components/ui'
 
 
-const fmtDay = (iso: string) => new Date(iso).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' })
 
 /** Mi cuenta: sellos, premio, promos, avisos y datos. */
 export default function Cuenta() {
@@ -99,15 +100,14 @@ export default function Cuenta() {
       </div>
 
       <div className="mt-4 grid gap-3 px-5">
-        <section className={card}>
-          <p className="font-display text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">Tu tarjeta</p>
-          <div className="mt-3"><Sellos stamps={me.stamps} rewards={me.rewards} nextExpiry={me.nextExpiry} /></div>
+        <section>
+          <Sellos stamps={me.stamps} rewards={me.rewards} nextExpiry={me.nextExpiry} />
           {me.rewards > 0 && (
-            <Link to="/?premio=1" className="mt-4 block rounded-2xl bg-[var(--accent)] py-3.5 text-center font-bold text-[var(--on-accent)]">
+            <Link to="/?premio=1" className="mt-3 block rounded-2xl bg-[var(--accent)] py-3.5 text-center font-bold text-[var(--on-accent)]">
               Pedir mi clásico gratis
             </Link>
           )}
-          <p className="mt-3 text-xs text-muted">
+          <p className="mt-3 px-1 text-xs text-muted">
             Cada sánguche suma un sello (un combo, uno). El premio cubre un clásico de {shop ? formatPrice(shop.basePrice) : ''}: si elegís uno más caro, pagás la diferencia.
           </p>
         </section>
@@ -115,19 +115,11 @@ export default function Cuenta() {
         {me.offers.length > 0 && (
           <section className="grid gap-2">
             <p className="mt-2 font-display text-xs font-bold tracking-[0.2em] text-muted uppercase">Solo para vos</p>
-            {me.offers.map((o) => (
-              <div key={o.id} className="rounded-2xl bg-ink p-4 text-paper">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="font-bold leading-snug">{o.title}</p>
-                  {o.percent > 0 && <span className="shrink-0 rounded-full bg-[var(--accent)] px-2.5 py-1 text-sm font-extrabold text-[var(--on-accent)]">{o.percent}% off</span>}
-                </div>
-                {o.body && <p className="mt-1 text-sm text-paper/75">{o.body}</p>}
-                {o.endsAt && <p className="mt-2 text-xs text-paper/55">Hasta el {fmtDay(o.endsAt)}</p>}
-              </div>
-            ))}
-            <p className="text-xs text-muted">El descuento se aplica solo al pedir con tu cuenta.</p>
+            {me.offers.map((o) => <Cupon key={o.id} o={o} />)}
           </section>
         )}
+
+        <MisPedidos />
 
         <section className={card}>
           <p className="font-semibold">Avisos en este celular</p>
@@ -175,6 +167,7 @@ export default function Cuenta() {
 
         <button onClick={logout} className="rounded-2xl bg-card py-3.5 font-bold ring-1 ring-line">Cerrar sesión</button>
         <button onClick={remove} className="py-2 text-sm font-semibold text-muted underline underline-offset-4">Borrar mi cuenta</button>
+        <Link to="/privacidad" className="pb-2 text-center text-xs text-muted underline underline-offset-4">Privacidad: qué datos guardamos y para qué</Link>
       </div>
     </div>
   )

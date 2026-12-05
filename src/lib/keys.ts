@@ -14,21 +14,18 @@ export const groupKey = (groupId: string) => `${P}:grupo:${groupId}`
 /** Lo que estoy armando para sumar a un grupo (aparte de mi carrito normal). */
 export const groupCartKey = (groupId: string) => `${P}:carrito:grupo:${groupId}`
 
-export type GroupMe = { memberId: string; hostToken?: string }
+/** Quién soy en ese grupo: mi id y mi clave (con eso solo yo toco lo mío). */
+export type GroupMe = { memberId: string; key: string }
 
-/** Mi identidad en el grupo; la crea si no existe. */
-export function groupMe(groupId: string): GroupMe {
+export function groupMe(groupId: string): GroupMe | null {
   try {
     const saved = JSON.parse(localStorage.getItem(groupKey(groupId)) ?? 'null') as GroupMe | null
-    if (saved?.memberId) return saved
+    if (saved?.memberId && saved.key) return saved
   } catch { /* datos viejos */ }
-  const me = { memberId: crypto.randomUUID() }
-  try { localStorage.setItem(groupKey(groupId), JSON.stringify(me)) } catch { /* sin espacio */ }
-  return me
+  return null
 }
 
-export function saveGroupHost(groupId: string, hostToken: string) {
-  const me = { memberId: crypto.randomUUID(), hostToken }
+export function saveGroupMe(groupId: string, me: GroupMe) {
   try { localStorage.setItem(groupKey(groupId), JSON.stringify(me)) } catch { /* sin espacio */ }
   return me
 }

@@ -13,4 +13,17 @@ describe('comprobante para copiar', () => {
     expect(t).toContain('Aclaración: Bien tostado')
     expect(t).toContain('Total: $ 11.500 · Pagado')
   })
+
+  it('agrupa los productos por persona con un solo nombre', () => {
+    const [sandwich, drink] = order.lines
+    const t = receiptText({ ...order, lines: [
+      { ...sandwich, who: 'Luciano' },
+      { ...sandwich, who: 'Valen' },
+      { ...drink, who: 'Luciano' },
+    ] } as never)
+    expect(t.match(/Para Luciano/g)).toHaveLength(1)
+    expect(t.match(/Para Valen/g)).toHaveLength(1)
+    expect(t.indexOf('Gaseosa')).toBeLessThan(t.indexOf('Para Valen'))
+  })
+
 })

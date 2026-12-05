@@ -16,6 +16,11 @@ export default function CuentaCard({ order, onLinked }: { order: PublicOrder; on
   const [error, setError] = useState<string | null>(null)
   const stamps = order.stamps ?? 0
 
+  if (order.groupId) return (
+    <Link to={`/grupo/${order.groupId}`} className="block rounded-2xl bg-card p-4 font-semibold ring-1 ring-line">
+      Ver tus sellos en el pedido de grupo
+    </Link>
+  )
   if (me === undefined) return null
 
   // Ya tiene cuenta.
@@ -47,13 +52,13 @@ export default function CuentaCard({ order, onLinked }: { order: PublicOrder; on
         </div>
       )
     return (
-      <Link to="/cuenta" className="block rounded-2xl bg-card p-4 ring-1 ring-line">
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="font-display text-xs font-bold tracking-[0.2em] text-[var(--accent)] uppercase">Tu tarjeta</span>
-          <span className="text-sm font-semibold text-muted underline underline-offset-4">Mi cuenta</span>
-        </span>
-        <span className="mt-1 mb-3 block font-semibold">{stamps > 0 ? `Sumaste ${stamps} ${stamps === 1 ? 'sello' : 'sellos'} con este pedido` : 'Tus sellos'}</span>
-        <Sellos stamps={me.stamps} rewards={me.rewards} added={stamps} />
+      <Link to="/cuenta" className="block">
+        <Sellos
+          stamps={me.stamps}
+          rewards={me.rewards}
+          added={stamps}
+          title={stamps > 0 && !me.rewards ? `+${stamps} ${stamps === 1 ? 'sello' : 'sellos'} con este pedido` : undefined}
+        />
       </Link>
     )
   }

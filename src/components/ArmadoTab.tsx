@@ -4,7 +4,7 @@ import { useState, type Dispatch, type FormEvent, type SetStateAction } from 're
 import { store } from '../lib/store'
 import type { Catalog, CatalogTable, Combo, Group, Option, Preset, Product } from '../lib/types'
 import { formatPrice, maskMoney, parseMoney, showMoney } from '../lib/format'
-import { comboProblem, comboRegularPrice, ruleLabel, sandwichPrice, validateSandwich } from '../lib/pricing'
+import { comboProblem, comboRegularPrice, extraLabel, ruleLabel, sandwichPrice, validateSandwich } from '../lib/pricing'
 import { Button, Field, Icon, IconButton, Modal, Toggle, inputClass } from './ui'
 
 type Props = {
@@ -174,6 +174,7 @@ export default function ArmadoTab({ catalog, setCatalog, onError }: Props) {
                 <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-3">
                   <Inline aria-label="Nombre del paso" value={g.name} onCommit={(name) => name.trim() && saveGroup({ ...g, name: name.trim() })} className="flex-1 font-display text-lg font-bold" />
                   <RuleEditor group={g} onChange={saveGroup} />
+                  <ExtraEditor group={g} onChange={saveGroup} />
                   <div className="flex">
                     <IconButton label="Subir paso" onClick={() => move('groups', groups, gi, -1)} disabled={gi === 0}><Icon name="up" /></IconButton>
                     <IconButton label="Bajar paso" onClick={() => move('groups', groups, gi, 1)} disabled={gi === groups.length - 1}><Icon name="down" /></IconButton>
@@ -409,6 +410,32 @@ function RuleEditor({ group, onChange }: { group: Group; onChange: (g: Group) =>
           options={[{ value: 0, label: '∞', hint: 'Sin límite' }, ...nums.slice(1).map((n) => ({ value: n, label: String(n) }))]}
         />
       </label>
+    </div>
+  )
+}
+
+/** Cuántos van sin cargo y cuánto suma cada uno de más (ej. 2 toppings; después $1.000 c/u). */
+function ExtraEditor({ group, onChange }: { group: Group; onChange: (g: Group) => void }) {
+  const included = group.included ?? 0
+  return (
+    <div className="flex items-center gap-1.5 text-sm text-muted" title={extraLabel(group) ?? 'Todos sin cargo'}>
+      <label className="flex items-center gap-1">
+        Sin cargo
+        <Select
+          size="sm"
+          label={`Cuántos van sin cargo en ${group.name}`}
+          value={included}
+          onChange={(n) => onChange({ ...group, included: n, extraPrice: n ? group.extraPrice ?? 0 : 0 })}
+          options={[{ value: 0, label: 'Todos' }, ...[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))]}
+        />
+      </label>
+      {included > 0 && (
+        <label className="flex items-center gap-1">
+          después +$
+          <Inline aria-label={`Extra de cada uno en ${group.name}`} money value={group.extraPrice ?? 0} placeholder="0" onCommit={(v) => onChange({ ...group, extraPrice: parseMoney(v) })} className="w-16 text-right tabular-nums" />
+          c/u
+        </label>
+      )}
     </div>
   )
 }

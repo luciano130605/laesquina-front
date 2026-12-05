@@ -1,6 +1,6 @@
 import type { PublicOrder } from './types'
 import { formatPrice } from './format'
-import { ingredientsText, lineTitle } from '../components/OrderLines'
+import { groupOrderLines, ingredientsText, lineTitle } from '../components/OrderLines'
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-AR', {
@@ -13,14 +13,16 @@ const estado = (o: PublicOrder) =>
 
 /** El comprobante en texto, para copiar y pegar (WhatsApp, mail, rendición de gastos). */
 export function receiptText(o: PublicOrder) {
-  const lines = o.lines.flatMap((l) => {
-    const qty = l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''
-    const who = l.who ? ` (para ${l.who})` : ''
-    const out = [`• ${qty}${lineTitle(l)}${who} — ${formatPrice(l.price)}`]
-    const ing = l.type === 'product' ? '' : ingredientsText(l)
-    if (ing) out.push(`   ${ing}`)
-    return out
-  })
+  const lines = groupOrderLines(o.lines).flatMap(({ who, items }) => [
+    ...(who ? [`Para ${who}`] : []),
+    ...items.flatMap((l) => {
+      const qty = l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''
+      const out = [`• ${qty}${lineTitle(l)} — ${formatPrice(l.price)}`]
+      const ing = l.type === 'product' ? '' : ingredientsText(l)
+      if (ing) out.push(`   ${ing}`)
+      return out
+    }),
+  ])
   return [
     `${o.shop.name.toUpperCase()}${o.shop.address ? ` · ${o.shop.address}` : ''}`,
     `Pedido #${o.number} · ${o.customerName}`,
@@ -85,12 +87,12 @@ export async function downloadReceipt(o: PublicOrder, accent = '#e8b04b') {
   const probe = document.createElement('canvas').getContext('2d')!
   type Row = { title: string; price: string; sub: string[]; who?: string }
   probe.font = `500 22px ${body}`
-  const rows: Row[] = o.lines.map((l) => ({
+  const rows: Row[] = groupOrderLines(o.lines).flatMap(({ who, items }) => items.map((l, i) => ({
     title: `${l.type === 'product' && l.qty > 1 ? `${l.qty} × ` : ''}${lineTitle(l)}`,
     price: formatPrice(l.price),
     sub: l.type === 'product' ? [] : wrap(probe, ingredientsText(l), W - P * 2 - 150),
-    who: l.who ?? undefined,
-  }))
+    who: i === 0 ? who : undefined,
+  })))
   const note = o.note ? wrap(probe, `Aclaración: ${o.note}`, W - P * 2) : []
   const rowsH = rows.reduce((h, r) => h + 38 + r.sub.length * 30 + (r.who ? 28 : 0) + 18, 0)
   const H = 420 + rowsH + (note.length ? note.length * 30 + 24 : 0) + 110

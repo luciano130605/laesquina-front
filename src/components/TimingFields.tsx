@@ -64,7 +64,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** Selector de dos (o más) opciones en una sola pastilla; el resaltado se desliza a la elegida. */
-function Segmented<T extends string>({ label, value, onChange, options }: {
+export function Segmented<T extends string>({ label, value, onChange, options }: {
   label: string
   value: T
   onChange: (v: T) => void
