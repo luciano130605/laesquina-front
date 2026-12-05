@@ -23,7 +23,7 @@ import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey } f
 import { REORDER_KEY } from '../lib/reorder'
 import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
 import { bestRewardLine, discountsFor, type CustomerMe, type Discount } from '../lib/loyalty'
-import Sellos from '../components/Sellos'
+import { STAMPS_FOR_REWARD } from '../lib/loyalty'
 import Cupon from '../components/Cupon'
 import { Toggle } from '../components/ui'
 
@@ -553,7 +553,7 @@ function Welcome({ catalog, name, active, onStart, a11y, onA11y, groupHost, remo
   }
   return (
     <form onSubmit={submit} className="deli-bg relative flex min-h-dvh flex-col pt-14">
-      <div className="absolute top-4 right-4"><A11yToggle on={a11y} onToggle={onA11y} tone="dark" /></div>
+      <div className="absolute top-4 right-4"><A11yToggle on={a11y} onToggle={onA11y} tone="dark" iconOnly /></div>
       <div className="px-6 text-cream">
     
         <h1 className="mt-3"><Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[2.6rem]" /></h1>
@@ -686,13 +686,13 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
         <div className="flex items-center justify-between gap-3">
           <Brand name={catalog.shop.name} logoUrl={catalog.shop.logoUrl} light sub className="text-[1.55rem]" />
           <div className="flex shrink-0 items-center gap-2">
-            <A11yToggle on={a11y} onToggle={onA11y} tone="dark" />
+            <A11yToggle on={a11y} onToggle={onA11y} tone="dark" iconOnly />
             {me && (
               <Link
                 to="/cuenta"
                 aria-label="Mi cuenta"
                 title="Mi cuenta"
-                className="grid size-9 place-items-center rounded-full text-white ring-1 ring-white/40"
+                className="grid size-9 place-items-center rounded-full bg-black/35 text-white ring-1 ring-white/20 backdrop-blur-md"
               >
                 <Icon name="user" className="size-[18px]" />
               </Link>
@@ -700,6 +700,7 @@ function Home({ catalog, name, cart, active, repeat, onRepeat, onBuild, onAddPre
           </div>
         </div>
         <h1 className="mt-5 titulo text-[1.7rem]">Hola, {name}</h1>
+        {me && <StampsLine stamps={me.stamps} rewards={me.rewards} />}
         {!me && (
           <p className="mt-1 text-cream/65">
             <button onClick={onRename} className="underline underline-offset-4">No soy {name}</button>
@@ -1233,13 +1234,28 @@ function ComboOffer({ catalog, line, onAccept }: {
 
 
 /** Arriba del menú, solo con cuenta: la tarjeta de sellos y las promos. Sin cuenta no se muestra nada. */
+/** Debajo del "Hola": "2 de 5 sellos" con los cinco puntitos (lleva a Mi cuenta). */
+function StampsLine({ stamps, rewards }: { stamps: number; rewards: number }) {
+  const current = rewards > 0 && stamps % STAMPS_FOR_REWARD === 0 ? STAMPS_FOR_REWARD : stamps % STAMPS_FOR_REWARD
+  return (
+    <Link to="/cuenta" className="mt-2 inline-flex items-center gap-2 text-sm text-cream/80">
+      <span aria-hidden className="flex gap-1">
+        {Array.from({ length: STAMPS_FOR_REWARD }, (_, i) => (
+          <span key={i} className={`size-2 rounded-full ${i < current ? 'bg-[var(--accent)]' : 'ring-1 ring-cream/40'}`} />
+        ))}
+      </span>
+      <span>
+        <strong className="font-semibold text-cream">{current} de {STAMPS_FOR_REWARD}</strong> sellos
+        {rewards > 0 && <span className="text-[var(--accent)]"> · {rewards > 1 ? `${rewards} clásicos gratis` : 'clásico gratis'}</span>}
+      </span>
+    </Link>
+  )
+}
+
 function AccountStrip({ me }: { me: CustomerMe }) {
   return (
     <>
-      <Link to="/cuenta" className="mt-4 block">
-        <Sellos stamps={me.stamps} rewards={me.rewards} compact />
-      </Link>
-      {me.offers.map((o) => <Cupon key={o.id} o={o} className="mt-3" />)}
+      {me.offers.map((o) => <Cupon key={o.id} o={o} className="mt-4" />)}
     </>
   )
 }
