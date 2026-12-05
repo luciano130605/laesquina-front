@@ -294,7 +294,23 @@ export function ShopLogo({ url, name, className = 'size-12', initialClass = 'tex
 }
 
 /** Botón "Aa" para el modo accesible (letra grande y más contraste). */
-export function A11yToggle({ on, onToggle, tone = 'light' }: { on: boolean; onToggle: () => void; tone?: 'light' | 'dark' }) {
+export function A11yToggle({ on, onToggle, tone = 'light', iconOnly = false }: { on: boolean; onToggle: () => void; tone?: 'light' | 'dark'; iconOnly?: boolean }) {
+  // Solo el ícono, redondo y con el fondo desenfocado (para ir arriba de una foto o un dibujo).
+  if (iconOnly)
+    return (
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={on}
+        aria-label={on ? 'Volver a la letra normal' : 'Letra más grande y más contraste'}
+        title={on ? 'Volver a la letra normal' : 'Letra más grande y más contraste'}
+        className={`grid size-9 shrink-0 place-items-center rounded-full ring-1 backdrop-blur-md transition ${
+          on ? 'bg-[var(--accent)] text-[var(--on-accent)] ring-[var(--accent)]' : 'bg-black/35 text-white ring-white/20'
+        }`}
+      >
+        <span aria-hidden className="font-display leading-none font-bold"><span className="text-[0.7rem]">A</span><span className="text-[0.95rem]">A</span></span>
+      </button>
+    )
   return (
     <button
       type="button"
