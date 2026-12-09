@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 const KEY = 'sanguche:a11y'
 const read = () => { try { return localStorage.getItem(KEY) === '1' } catch { return false } }
@@ -20,4 +20,15 @@ export function useA11y(): [boolean, () => void] {
     try { localStorage.setItem(KEY, v ? '1' : '0') } catch { /* sin espacio */ }
   }
   return [on, toggle]
+}
+
+const subscribe = (cb: () => void) => {
+  const obs = new MutationObserver(cb)
+  obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  return () => obs.disconnect()
+}
+
+/** Si el modo accesible está prendido ahora (para pantallas que no reciben el `a11y` por props). */
+export function useA11yOn() {
+  return useSyncExternalStore(subscribe, () => document.documentElement.classList.contains('a11y'), () => false)
 }

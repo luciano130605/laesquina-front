@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useA11yOn } from '../lib/a11y'
 import SlotPicker from './SlotPicker'
 
 /** Cuándo se retira y cómo se paga (lo usan el pedido común y el de grupo). */
@@ -55,9 +56,11 @@ export default function TimingFields({ t }: { t: Timing }) {
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
+  // Con letra grande no entran en un renglón: el título arriba y las opciones a todo el ancho.
+  const aa = useA11yOn()
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="font-semibold">{label}</span>
+    <div className={aa ? 'flex flex-col gap-2.5' : 'flex items-center justify-between gap-3'}>
+      <span className={aa ? 'text-lg font-bold' : 'font-semibold'}>{label}</span>
       {children}
     </div>
   )
@@ -71,11 +74,12 @@ export function Segmented<T extends string>({ label, value, onChange, options }:
   options: { value: T; label: string; disabled?: boolean }[]
 }) {
   const index = Math.max(0, options.findIndex((o) => o.value === value))
+  const aa = useA11yOn()
   return (
     <div
       role="radiogroup"
       aria-label={label}
-      className="relative grid rounded-full bg-ink/[.06] p-1"
+      className={`relative grid rounded-full p-1 ${aa ? 'ring-2 ring-line' : 'bg-ink/[.06]'}`}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       <span
@@ -91,7 +95,7 @@ export function Segmented<T extends string>({ label, value, onChange, options }:
           aria-checked={value === o.value}
           disabled={o.disabled}
           onClick={() => onChange(o.value)}
-          className={`relative z-10 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold transition-colors duration-300 disabled:opacity-40 ${value === o.value ? 'text-on-primary' : 'text-muted'}`}
+          className={`relative z-10 whitespace-nowrap rounded-full font-semibold transition-colors duration-300 disabled:opacity-40 ${aa ? 'px-1.5 py-3 text-base' : 'px-3.5 py-1.5 text-sm'} ${value === o.value ? 'text-on-primary font-bold' : aa ? 'text-ink' : 'text-muted'}`}
         >
           {o.label}
         </button>
