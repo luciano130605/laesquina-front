@@ -9,7 +9,7 @@ import {
 } from '../lib/pricing'
 import { formatPrice, pickupLong } from '../lib/format'
 import { A11yToggle, Icon } from '../components/ui'
-import { useA11y } from '../lib/a11y'
+import { useA11y, useA11yOn } from '../lib/a11y'
 import Builder from '../components/Builder'
 import Brand from '../components/Brand'
 import { useConfirm } from '../components/Confirm'
@@ -952,6 +952,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
     setRemoved(null)
   }
   const groups = groupLines(cart)
+  const aa = useA11yOn()
   const viaMp = !!timing && (timing.later || timing.payMp || !!account?.remote)
   const off = (account?.discounts ?? []).reduce((s, d) => s + d.amount, 0)
   const toPay = Math.max(0, total - off)
@@ -988,7 +989,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
               viaMp && !inGroup && !needsLogin ? 'bg-[#009ee3] text-white' : 'bg-[var(--accent)] text-[var(--on-accent)]'
             }`}
           >
-            <span className="whitespace-nowrap">{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : needsLogin ? 'Entrar con mi cuenta' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
+            <span className={aa ? 'text-left leading-tight' : 'whitespace-nowrap'}>{sending ? 'Enviando…' : inGroup ? 'Sumar al grupo' : needsLogin ? 'Entrar con mi cuenta' : viaMp ? 'Pagar con Mercado Pago' : 'Confirmar pedido'}</span>
             <span className="whitespace-nowrap tabular-nums">{formatPrice(toPay)}</span>
           </button>
           <p className="mt-2 text-center text-xs text-muted">
@@ -1062,7 +1063,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                         <span className="shrink-0 font-semibold tabular-nums">{formatPrice(c.price * n)}</span>
                       </div>
                       <p className="mt-0.5 text-sm leading-snug text-muted">{sandwichText}</p>
-                      <div className="mt-2 flex items-center gap-2" data-no-tap>
+                      <div className="mt-2 flex flex-wrap items-center gap-2" data-no-tap>
                         {c.productIds.map((original, slot) => {
                           const choices = comboChoices(catalog, original).filter((p) => p.available || p.id === chosen[slot])
                           const pname = catalog.products.find((p) => p.id === chosen[slot])?.name ?? '—'
@@ -1082,8 +1083,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                             <span key={slot} className="text-sm text-muted">+ {pname}</span>
                           )
                         })}
-                        <span className="flex-1" />
-                        <Qty value={n} onChange={more} label={c.name} />
+                        <Qty value={n} onChange={more} label={c.name} className="ml-auto" />
                       </div>
                       {own && (
                         <button data-no-tap onClick={() => ls.forEach((x) => x.type === 'combo' && onFromCombo(x))} className="mt-2 text-sm text-muted underline underline-offset-4">
@@ -1107,22 +1107,21 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                     <p className="mt-0.5 text-sm leading-snug text-muted">
                       {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
                     </p>
-                    <div className="mt-2 flex items-center gap-2" data-no-tap>
+                    <div className="mt-2 flex flex-wrap items-center gap-2" data-no-tap>
                       <ComboOffer catalog={catalog} line={l} onAccept={(c) => ls.forEach((x) => x.type === 'sandwich' && onToCombo(x, c))} />
-                      <span className="flex-1" />
-                      <Qty value={n} onChange={more} label={name} />
+                      <Qty value={n} onChange={more} label={name} className="ml-auto" />
                     </div>
                   </SwipeRow>
                 )
               })}
             </ul>
           )}
-          {groups.length > 0 && <p className="mt-2 text-center text-xs text-muted">Tocá un producto para cambiarlo · deslizalo para quitarlo</p>}
+          {groups.length > 0 && !aa && <p className="mt-2 text-center text-xs text-muted">Tocá un producto para cambiarlo · deslizalo para quitarlo</p>}
 
           {removed && (
             <div role="status" className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-ink px-4 py-2.5 text-sm text-paper">
               <span className="min-w-0 truncate">Sacaste {removed.label}{removed.lines.length > 1 ? ` (x${removed.lines.length})` : ''}</span>
-              <button onClick={undo} className="shrink-0 font-bold text-[var(--accent)]">Deshacer</button>
+              <button onClick={undo} className={`shrink-0 font-bold ${aa ? 'underline underline-offset-4' : 'text-[var(--accent)]'}`}>Deshacer</button>
             </div>
           )}
 
@@ -1420,12 +1419,14 @@ function groupLines(cart: CartLine[]): CartLine[][] {
 }
 
 /** − cantidad +, compacto. Con "−" en 1 se quita (con Deshacer). */
-function Qty({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+function Qty({ value, onChange, label, className = '' }: { value: number; onChange: (v: number) => void; label: string; className?: string }) {
+  const aa = useA11yOn()
+  const btn = `grid place-items-center font-extrabold text-[var(--accent)] ${aa ? 'size-11 text-2xl' : 'size-8 text-lg'}`
   return (
-    <div className="flex shrink-0 items-center rounded-full ring-[1.5px] ring-line" data-no-tap>
-      <button onClick={() => onChange(value - 1)} aria-label={value === 1 ? `Quitar ${label}` : `Uno menos de ${label}`} className="grid size-8 place-items-center text-lg font-extrabold text-[var(--accent)]">−</button>
-      <span className="min-w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{value}</span>
-      <button onClick={() => onChange(Math.min(20, value + 1))} aria-label={`Uno más de ${label}`} className="grid size-8 place-items-center text-lg font-extrabold text-[var(--accent)]">+</button>
+    <div className={`flex shrink-0 items-center rounded-full ring-[1.5px] ring-line ${className}`} data-no-tap>
+      <button onClick={() => onChange(value - 1)} aria-label={value === 1 ? `Quitar ${label}` : `Uno menos de ${label}`} className={btn}>−</button>
+      <span className={`text-center font-bold tabular-nums ${aa ? 'min-w-7 text-base' : 'min-w-5 text-sm'}`} aria-live="polite">{value}</span>
+      <button onClick={() => onChange(Math.min(20, value + 1))} aria-label={`Uno más de ${label}`} className={btn}>+</button>
     </div>
   )
 }
@@ -1438,6 +1439,7 @@ function SwipeRow({ children, label, onDelete, onTap }: { children: ReactNode; l
   const [dx, setDx] = useState(0)
   const [dragging, setDragging] = useState(false)
   const start = useRef<{ x: number; y: number; moved: boolean; locked: 'x' | 'y' | null } | null>(null)
+  const aa = useA11yOn()
   const LIMIT = 96
   const onDown = (e: ReactPointerEvent) => {
     if ((e.target as HTMLElement).closest('[data-no-tap], button, [role="listbox"]')) return
@@ -1461,6 +1463,19 @@ function SwipeRow({ children, label, onDelete, onTap }: { children: ReactNode; l
     if (!s) return
     if (!s.moved) { if (s.locked === null) onTap?.(); return }
     if (dx < -LIMIT * 0.75) { setDx(-400); setTimeout(onDelete, 160) } else setDx(0)
+  }
+  // Modo accesible: sin gestos. "Cambiar" y "Quitar" quedan a la vista, como botones.
+  if (aa) {
+    const action = 'flex-1 rounded-full py-2.5 text-base font-bold ring-2 ring-line active:bg-ink/10'
+    return (
+      <li className="rounded-2xl bg-card px-4 py-4 ring-2 ring-line">
+        {children}
+        <div className="mt-4 flex gap-3 border-t border-line pt-4">
+          {onTap && <button onClick={onTap} className={action}>Cambiar</button>}
+          <button onClick={onDelete} className={action}>Quitar</button>
+        </div>
+      </li>
+    )
   }
   return (
     <li className="relative overflow-hidden rounded-2xl bg-red-700">
