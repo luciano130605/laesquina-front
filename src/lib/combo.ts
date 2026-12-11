@@ -1,4 +1,4 @@
-import { comboChoices, comboProductIds } from './pricing'
+import { cartTotal, comboChoices, comboForSandwich, comboProductIds } from './pricing'
 import type { CartLine, Catalog, Combo } from './types'
 
 type ProductLine = Extract<CartLine, { type: 'product' }>
@@ -64,4 +64,27 @@ export function sandwichToCombo(
     out.push(x)
   }
   return out
+}
+
+/**
+ * Arma solos los combos que convienen: cada sánguche que entra en un combo y tiene, en el carrito,
+ * la bebida suelta de ese combo (de la misma persona) pasa a combo con esa bebida, si sale más barato.
+ * Devuelve el mismo carrito (misma referencia) si no hay nada que armar, y cuánto se ahorra.
+ */
+export function autoCombos(catalog: Catalog, cart: CartLine[]): { cart: CartLine[]; saved: number } {
+  let out = cart
+  let saved = 0
+  for (const l of cart) {
+    if (l.type !== 'sandwich' || l.reward) continue
+    const combo = comboForSandwich(catalog, l.optionIds)
+    if (!combo) continue
+    // Solo si la bebida (todas, si el combo lleva más de una) ya está: no se suma nada que no pidió.
+    if (!looseDrinksFor(catalog, out, combo, l.who).every(Boolean)) continue
+    const next = sandwichToCombo(catalog, out, l, combo)
+    const diff = cartTotal(catalog, out) - cartTotal(catalog, next)
+    if (diff <= 0) continue
+    out = next
+    saved += diff
+  }
+  return { cart: out, saved }
 }

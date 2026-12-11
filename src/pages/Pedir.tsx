@@ -21,7 +21,7 @@ import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey } from '../lib/keys'
 import { REORDER_KEY } from '../lib/reorder'
-import { sandwichToCombo } from '../lib/combo'
+import { autoCombos, sandwichToCombo } from '../lib/combo'
 import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
 import { bestRewardLine, discountsFor, type CustomerMe, type Discount } from '../lib/loyalty'
 import { STAMPS_FOR_REWARD } from '../lib/loyalty'
@@ -137,6 +137,14 @@ export default function Pedir() {
   usePolling(reloadCatalog, liveMenu ? 0 : 20_000, [])
 
   useEffect(() => { sessionStorage.setItem(storeKey, JSON.stringify(cart)) }, [cart, storeKey])
+  // Sánguche + la bebida de su combo en el carrito: el combo se arma solo (sale más barato).
+  useEffect(() => {
+    if (!catalog) return
+    const auto = autoCombos(catalog, cart)
+    if (auto.cart === cart) return
+    setCart(auto.cart)
+    setNotice(`Armamos el combo con tu bebida: ahorrás ${formatPrice(auto.saved)}.`)
+  }, [cart, catalog])
   // Saca el ?qr=1 de la dirección (así, si comparte el link, no cuenta como "en el local").
   useEffect(() => {
     if (!params.get('qr') && !params.get('premio')) return

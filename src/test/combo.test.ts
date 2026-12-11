@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { sandwichToCombo } from '../lib/combo'
+import { autoCombos, sandwichToCombo } from '../lib/combo'
 import { cartTotal } from '../lib/pricing'
 import type { CartLine, Catalog } from '../lib/types'
 import { catalog as base } from './fixtures'
@@ -51,5 +51,48 @@ describe('pasar a combo con la bebida del carrito', () => {
     const cart: CartLine[] = [sandwich('s', 'Ana'), { type: 'product', key: 'g', productId: 'gaseosa', qty: 1, who: 'Beto' }]
     const out = sandwichToCombo(catalog, cart, sandwich('s', 'Ana'), combo)
     expect(out[1]).toEqual({ type: 'product', key: 'g', productId: 'gaseosa', qty: 1, who: 'Beto' })
+  })
+})
+
+describe('el combo se arma solo', () => {
+  it('sánguche + gaseosa suelta pasan a combo', () => {
+    const cart: CartLine[] = [sandwich('s'), { type: 'product', key: 'g', productId: 'gaseosa', qty: 1 }]
+    const { cart: out, saved } = autoCombos(catalog, cart)
+    expect(out).toEqual([{ type: 'combo', key: 's', comboId: 'clasico', presetId: 'jyq', optionIds: ['pebete', 'jamon'], productIds: ['gaseosa'] }])
+    expect(saved).toBe(500)
+  })
+
+  it('sin bebida no cambia nada (misma referencia)', () => {
+    const cart: CartLine[] = [sandwich('s')]
+    expect(autoCombos(catalog, cart).cart).toBe(cart)
+  })
+
+  it('con agua no conviene (vale lo mismo), así que queda como está', () => {
+    const cart: CartLine[] = [sandwich('s'), { type: 'product', key: 'a', productId: 'agua', qty: 1 }]
+    expect(autoCombos(catalog, cart).cart).toBe(cart)
+  })
+
+  it('dos sánguches y una gaseosa: arma un solo combo y el otro sánguche queda suelto', () => {
+    const cart: CartLine[] = [sandwich('s1'), sandwich('s2'), { type: 'product', key: 'g', productId: 'gaseosa', qty: 1 }]
+    const { cart: out } = autoCombos(catalog, cart)
+    expect(out.map((l) => l.type)).toEqual(['combo', 'sandwich'])
+  })
+
+  it('dos sánguches y dos gaseosas: dos combos', () => {
+    const cart: CartLine[] = [sandwich('s1'), sandwich('s2'), { type: 'product', key: 'g', productId: 'gaseosa', qty: 2 }]
+    const { cart: out, saved } = autoCombos(catalog, cart)
+    expect(out.map((l) => l.type)).toEqual(['combo', 'combo'])
+    expect(saved).toBe(1000)
+  })
+
+  it('un sánguche que no entra en ningún combo queda solo', () => {
+    const premium: CartLine = { type: 'sandwich', key: 'p', presetId: null, optionIds: ['pebete', 'crudo'] }
+    const cart: CartLine[] = [premium, { type: 'product', key: 'g', productId: 'gaseosa', qty: 1 }]
+    expect(autoCombos(catalog, cart).cart).toBe(cart)
+  })
+
+  it('en un grupo no junta el sánguche de una persona con la bebida de otra', () => {
+    const cart: CartLine[] = [sandwich('s', 'Ana'), { type: 'product', key: 'g', productId: 'gaseosa', qty: 1, who: 'Beto' }]
+    expect(autoCombos(catalog, cart).cart).toBe(cart)
   })
 })
