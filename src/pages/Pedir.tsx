@@ -21,6 +21,7 @@ import { useLive } from '../lib/live'
 import { isShopOpen, nextOpening, scheduleOf } from '../lib/hours'
 import { NAME_KEY, cartKey, groupCartKey, groupMe, lastCartKey, lastOrderKey } from '../lib/keys'
 import { REORDER_KEY } from '../lib/reorder'
+import { sandwichToCombo } from '../lib/combo'
 import { inShop, markQrVisit, useCustomer } from '../lib/cuenta'
 import { bestRewardLine, discountsFor, type CustomerMe, type Discount } from '../lib/loyalty'
 import { STAMPS_FOR_REWARD } from '../lib/loyalty'
@@ -482,9 +483,7 @@ export default function Pedir() {
             const i = c.findIndex((x) => x.key === l.key)
             return [...c.slice(0, i + 1), { ...l, key: newKey() }, ...c.slice(i + 1)]
           })}
-          onToCombo={(l, combo) => setCart((c) => c.map((x) => (x.key === l.key
-            ? { type: 'combo', key: x.key, comboId: combo.id, presetId: l.presetId, optionIds: l.optionIds, ...(l.who ? { who: l.who } : {}) }
-            : x)))}
+          onToCombo={(l, combo) => setCart((c) => sandwichToCombo(catalog, c, l, combo))}
           onComboDrink={(key, slot, productId) => setCart((c) => c.map((x) => {
             if (x.key !== key || x.type !== 'combo') return x
             const combo = catalog.combos.find((k) => k.id === x.comboId)
@@ -908,7 +907,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
   onRestore: (l: CartLine, index: number) => void
   /** Agrega otro igual, justo debajo. */
   onRepeat: (l: CartLine) => void
-  /** Pasa un sánguche armado al combo de su mismo precio (le suma la bebida). */
+  /** Pasa un sánguche armado al combo de su mismo precio (usa la bebida suelta del carrito si hay; si no, le suma una). */
   onToCombo: (l: Extract<CartLine, { type: 'sandwich' }>, combo: Combo) => void
   /** Cambia la bebida de un combo (slot = qué acompañamiento). */
   onComboDrink: (key: string, slot: number, productId: string) => void
@@ -1108,7 +1107,7 @@ function Review({ catalog, cart, name, note, error, sending, notice, onName, onN
                       {l.optionIds.map((id) => optionById.get(id)?.name).filter(Boolean).join(' · ')}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2" data-no-tap>
-                      <ComboOffer catalog={catalog} line={l} onAccept={(c) => ls.forEach((x) => x.type === 'sandwich' && onToCombo(x, c))} />
+                      <ComboOffer catalog={catalog} cart={cart} lines={ls} line={l} onAccept={(c) => ls.forEach((x) => x.type === 'sandwich' && onToCombo(x, c))} />
                       <Qty value={n} onChange={more} label={name} className="ml-auto" />
                     </div>
                   </SwipeRow>
@@ -1211,21 +1210,32 @@ function SandwichArt({ className = '' }: { className?: string }) {
  * Promo en "Tu pedido": si el sánguche vale lo mismo que el de un combo
  * ($6.500 → Clásico + bebida, $8.000 → Premium + bebida), se ofrece sumarle la bebida a precio de combo.
  */
-function ComboOffer({ catalog, line, onAccept }: {
+function ComboOffer({ catalog, cart, lines, line, onAccept }: {
   catalog: Catalog
+  cart: CartLine[]
+  /** Las líneas iguales a `line` (el renglón con cantidad): pasan todas a combo juntas. */
+  lines: CartLine[]
   line: Extract<CartLine, { type: 'sandwich' }>
   onAccept: (c: Combo) => void
 }) {
   const combo = comboForSandwich(catalog, line.optionIds)
   if (!combo) return null
-  const plus = combo.price - sandwichPrice(catalog, line.optionIds)
+  // Si ya hay una bebida suelta que va en el combo, el combo se arma con esa: se muestra lo que
+  // cambia el total de verdad (en general, lo que se ahorra) en vez de "+ la bebida".
+  const after = lines.reduce((c, x) => (x.type === 'sandwich' ? sandwichToCombo(catalog, c, x, combo) : c), cart)
+  const drinks = (ls: CartLine[]) => ls.reduce((n, x) => n + (x.type === 'product' ? x.qty : 0), 0)
+  const usesLoose = drinks(after) < drinks(cart)
+  const diff = cartTotal(catalog, after) - cartTotal(catalog, cart)
+  // Con su bebida queda igual (ej. agua + sánguche ya vale lo del combo): no hay nada que ofrecer.
+  if (usesLoose && diff === 0) return null
+  const plus = usesLoose ? diff : combo.price - sandwichPrice(catalog, line.optionIds)
   // En segundo plano: un enlace más, en amarillo.
   return (
     <button
       onClick={() => onAccept(combo)}
       className="rounded-full border-[1.5px] border-dashed border-[var(--accent)]/60 px-3 py-1 text-sm font-bold whitespace-nowrap text-[var(--accent)]"
     >
-      Hacelo combo + {formatPrice(plus)}
+      {usesLoose && diff < 0 ? <>Combo con tu bebida · ahorrás {formatPrice(-diff)}</> : <>Hacelo combo + {formatPrice(plus)}</>}
     </button>
   )
 }
